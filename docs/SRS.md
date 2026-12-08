@@ -3,9 +3,9 @@
 
 | Field | Value |
 |---|---|
-| Document version | 0.1 (draft) |
+| Document version | 0.9 (complete draft) |
 | Date | 2026-12-08 |
-| Status | In progress — chapters 1–4 and 7 drafted |
+| Status | All chapters drafted; open issues OI-3, OI-4, OI-6, OI-7 pending |
 | Authors | _TBD_ |
 
 ---
@@ -461,10 +461,189 @@ The architecture is designed so that the following can be added later without ch
 | FR-UI-5 | Errors shall be reported with clear messages that say what to do (for example, "camera not found — check the receiver connection"). | Should |
 
 ## 5. Non-Functional Requirements
-_To be written._
+
+Non-functional requirements use the ID form `NFR-<AREA>-<n>` and the same MoSCoW priorities as chapter 4. Every numeric target here is measurable, and the way to measure it is defined in chapter 6. If a target proves unrealistic during development, it may be revised, but only with a written justification in this document.
+
+### 5.1 Reference Hardware (HW)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| NFR-HW-1 | All performance requirements apply to a **reference laptop**: a 4-core CPU from the last five years, 8 GB RAM, and no GPU. | Must |
+| NFR-HW-2 | The team's demo laptop shall meet or exceed the reference, and the measurements shall be reported for it. (Which laptop is still open: OI-6.) | Must |
+| NFR-HW-3 | No requirement may depend on a GPU. | Must |
+
+### 5.2 Performance (PERF)
+
+Let **T** be the source frame period (for example, T = 40 ms at 25 fps, or 33 ms at 30 fps).
+
+| ID | Requirement | Priority |
+|---|---|---|
+| NFR-PERF-1 | The mean processing time of one frame (Preprocess → Command) shall be **≤ 0.5·T**. | Must |
+| NFR-PERF-2 | **99%** of frames shall be processed in **≤ T**. | Must |
+| NFR-PERF-3 | **Software latency** (from frame arrival to command sent) shall be **≤ T** for **95%** of frames. | Must |
+| NFR-PERF-4 | The **total latency** of the real system (camera → laptop → car) shall be measured and documented. | Must |
+| NFR-PERF-5 | The simulator shall be configured with the measured total latency (FR-SIM-4). | Must |
+| NFR-PERF-6 | In Offline video mode, the system shall keep up with the original frame rate, so that the overlay is produced in real time (gate a). | Must |
+
+### 5.3 Generality and Robustness (ROB)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| NFR-ROB-1 | **Generality in simulation:** on a set of **50 random tracks** that were not used in training, in Center mode, the car shall complete at least one lap with **no out-of-lane event** on **≥ 90%** of the tracks. | Must |
+| NFR-ROB-2 | **Perception accuracy on real video:** on the manually labeled frames, the error of the computed center line shall be **< 10% of the lane width** in **≥ 90%** of the frames. | Must |
+| NFR-ROB-3 | Accuracy targets are defined relative to the lane width, not in absolute units, so that they apply to any track. | Must |
+| NFR-ROB-4 | **Steering stability:** on straight sections, the standard deviation of Wheel shall be **< 3%**. | Should |
+| NFR-ROB-5 | Detection failures in single frames (folds, glare, motion blur) shall not cause an out-of-lane event (supported by FR-PER-9). | Should |
+
+### 5.4 Safety (SAFE)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| NFR-SAFE-1 | After the emergency-stop key is pressed, a stop command shall be sent within **100 ms**. | Must |
+| NFR-SAFE-2 | Default frame timeout: **0.5 s** without a new frame triggers a stop (configurable, FR-SAF-1). | Must |
+| NFR-SAFE-3 | After a crash or a hang of the driving loop, a stop command shall be sent within **0.5 s**. | Must |
+| NFR-SAFE-4 | The values above are defaults, to be re-tuned once the real car is available. | Must |
+
+### 5.5 Usability (USE)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| NFR-USE-1 | **Installation** shall take at most **3 commands**: clone the repository, install the requirements, run. | Must |
+| NFR-USE-2 | **Calibrating a new track** shall take at most **5 minutes**, and require no code editing. | Must |
+| NFR-USE-3 | The README shall include a quick-start guide for every operating mode. | Must |
+| NFR-USE-4 | **Hallway test:** a student outside the team shall be able to install and run the simulation using only the README, with no help. | Should |
+
+### 5.6 Portability and Environment (ENV)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| NFR-ENV-1 | The system shall run on **Python 3.10–3.12**. | Must |
+| NFR-ENV-2 | All dependencies shall be open-source and installable with `pip`, without CUDA or other system-level installations. | Must |
+| NFR-ENV-3 | The system shall run on **Windows**. | Must |
+| NFR-ENV-4 | The system shall run on **Linux and macOS**. | Should |
+
+### 5.7 Maintainability (MNT)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| NFR-MNT-1 | The code shall be organized by the modules of chapter 3, and modules shall communicate only through the data contracts in 3.3. | Must |
+| NFR-MNT-2 | Every **Must** requirement shall be covered by at least one test or verification step, as recorded in the traceability appendix. | Must |
+| NFR-MNT-3 | The code shall pass an automatic style checker (linter), with one shared configuration for the whole repository. | Should |
+| NFR-MNT-4 | No track-specific or car-specific values in code (2.6, constraint 4). | Must |
+
+### 5.8 Reproducibility (REP)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| NFR-REP-1 | In lock-step simulation, the same profiles and the same random seed shall produce **identical** results. | Must |
+| NFR-REP-2 | Every run folder shall contain everything needed to reproduce and analyze it: recordings, CSV, timing log, and the profiles used (FR-REC-9). | Must |
 
 ## 6. Verification and Benchmark
-_To be written._
+
+This chapter defines how each requirement is verified (the testing strategy, assignment task 8), and how the system is benchmarked in simulation and on real videos (assignment task 7).
+
+### 6.1 Test Levels
+
+| Level | What is tested | Environment | Typical examples |
+|---|---|---|---|
+| **L1 — Unit** | Each module on its own, with synthetic inputs. | Code only | The controller returns Wheel = 50% when the car is exactly on the path; the fusion ignores a detector with zero confidence; the CSV writer fills in skipped frames correctly. |
+| **L2 — Perception on video** | The pipeline up to `LaneEstimate`, on real recorded videos. | Recorded videos and labeled frames | Center-line error against labels; behavior on folds, glare and blur. |
+| **L3 — Closed-loop simulation** | The full pipeline driving the simulated car. | Simulator | Laps, out-of-lane events, near-misses, stability. |
+| **L4 — Real car** | The full system on the physical car, following the staged protocol (6.6). | Track | Steering trim, latency, clean laps at increasing speed. |
+| **L5 — Acceptance** | End-to-end checks that represent the assignment gates and the race (6.7). | All of the above | Gate a, gate b, minimum race, race target. |
+
+### 6.2 Test Data
+
+**Real videos and labeled frames:**
+- **TD-1:** a set of about **100 labeled frames**, taken from at least **3 different videos**, spread across straights, turns and difficult conditions (folds, glare, motion blur, objects outside the lane). Labels mark the left boundary, the right boundary and the center line. They are made with the labeling tool (FR-TRN-6).
+- **TD-2:** labeled frames are stored **in the repository** (they are small).
+- **TD-3:** full videos are stored **outside the repository**, and fetched with a download script or link listed in the README. This keeps the repository light (KISS).
+
+**Simulation track sets** (each defined by a fixed seed, so it is identical on every run):
+
+| Set | Size | Purpose |
+|---|---|---|
+| **Training set** | ~200 random tracks | Used only by the parameter search (FR-TRN-1). |
+| **Test set** | 50 random tracks, split into easy / medium / hard | Never used in training. Used for NFR-ROB-1 and for all reported results. |
+| **Replica set** | 3–5 hand-built tracks | Imitate the real tracks seen in the videos. Used for gate (b) and for the sim-vs-real comparison (FR-SIM-12). |
+
+### 6.3 Metrics
+
+| ID | Metric | Definition | Source |
+|---|---|---|---|
+| M-1 | **Laps per minute** | Completed laps in a 60-second run. | Simulator / observer |
+| M-2 | **Lap time** | Time from crossing the start line to crossing it again. | Simulator / observer and video |
+| M-3 | **Out-of-lane events** | Number of times any wheel crossed an outer boundary (1.4). | Simulator / observer and video |
+| M-4 | **Minimum boundary clearance** | Smallest distance between the car footprint and an outer boundary during the run. It shows near-misses, not only actual exits. | Simulator |
+| M-5 | **Path tracking error** | RMS lateral distance between the car and the planned path. | Simulator |
+| M-6 | **Perception error** | Distance between the computed and the labeled center line at a fixed look-ahead distance, divided by the lane width. | Labeled frames |
+| M-7 | **Low-confidence rate** | Percentage of frames whose overall confidence is below the threshold. | Run log |
+| M-8 | **Steering stability** | Standard deviation of Wheel over straight sections. | CSV |
+| M-9 | **Processing time** | Mean and 99th percentile of per-frame processing time. | Timing log |
+| M-10 | **Software latency** | Time from frame arrival to command sent (95th percentile). | Timing log |
+| M-11 | **Total latency** | Time from a visible event in front of the camera to the car's reaction, measured on the real car. | Measurement (6.6) |
+
+### 6.4 Verification of Non-Functional Requirements
+
+| Requirement | Verified by | Level |
+|---|---|---|
+| NFR-PERF-1, -2 | M-9 on the test set and on real videos, on the demo laptop. | L2, L3 |
+| NFR-PERF-3 | M-10 in Live mode. | L4 |
+| NFR-PERF-4, -5 | M-11 measured in protocol step 2 (6.6); the value is copied into the car profile and the simulator config. | L4 |
+| NFR-PERF-6 | Offline runs on 3 videos keep up with the original frame rate. | L2 |
+| NFR-ROB-1 | M-1 and M-3 on the 50-track test set, in Center mode. | L3 |
+| NFR-ROB-2, -3 | M-6 on the labeled frames (TD-1). | L2 |
+| NFR-ROB-4 | M-8 from the CSV of simulator and real runs. | L3, L4 |
+| NFR-ROB-5 | L2 runs on the difficult labeled frames, plus L3 runs with track defects enabled. | L2, L3 |
+| NFR-SAFE-1 to -3 | Timed tests: press the stop key, disconnect the source, kill the driving loop; measure the time until the stop command. Run in simulation and in protocol step 1 (6.6). | L3, L4 |
+| NFR-USE-1 to -4 | Fresh-install test on a clean machine; timed track calibration; hallway test with a student outside the team. | L5 |
+| NFR-ENV-1 to -4 | CI runs on the supported Python versions and operating systems (6.5). | L1 |
+| NFR-MNT-1 to -4 | Code review, linter in CI, and the traceability appendix. | L1 |
+| NFR-REP-1 | Two lock-step runs with the same profile and seed produce identical logs. | L3 |
+
+### 6.5 Automation and Regression
+
+| ID | Requirement | Priority |
+|---|---|---|
+| VER-1 | **Continuous integration (GitHub Actions):** on every push, run the linter, all L1 unit tests, and a short simulation smoke test (one track, one lap, headless). | Must |
+| VER-2 | The full benchmark (test set + labeled frames) is run manually before every release and every major change, because it takes too long for every push. | Must |
+| VER-3 | Each full benchmark run appends a row to a **results history table** in the repository: version, date, profile, and all metrics. | Must |
+| VER-4 | **Regression rule:** a change that drops any Must metric below its target is not merged into the main branch. | Must |
+| VER-5 | The results history table is the source for the graphs in the final results summary. | Should |
+
+### 6.6 Real-Car Test Protocol
+Once the car is received, tests progress in stages. A stage starts only after the previous one passes.
+
+| Step | Test | Pass criterion |
+|---|---|---|
+| **1. Static** | Car lifted, wheels in the air. Check the steering trim (Wheel 50% = straight), the response to commands, and every watchdog stop path. | Correct steering direction and trim; NFR-SAFE-1 to -3 met. |
+| **2. Latency** | Measure the total latency (M-11). | Value recorded in the car profile and the simulator config. |
+| **3. Slow lap** | Center mode at 20–30% speed. | 3 clean laps in a row. |
+| **4. Speed ramp** | Increase the maximum speed step by step. | At each step, 3 clean laps in a row before moving on. |
+| **5. Racing mode** | Enable Racing mode, starting with low aggressiveness. | Better lap time than Center mode at the same speed, with no out-of-lane event. |
+
+Every session is recorded (6.8), and summarized in a **test log**: date, track, profile, step, result and notes.
+
+### 6.7 Acceptance Tests
+
+| ID | Test | Pass criterion |
+|---|---|---|
+| **AT-1 — Gate (a)** | Offline mode on at least 3 real videos. | Overlay video and CSV produced in real time (NFR-PERF-6), and the center line meets NFR-ROB-2. |
+| **AT-2 — Gate (b)** | Simulation on the replica set and the test set. | 3 clean consecutive laps on every replica track, and NFR-ROB-1 met. |
+| **AT-3 — Minimum race** | Real car, practice session. | **3 out of 3** attempts complete a lap in under 60 seconds with no out-of-lane event. |
+| **AT-4 — Race target** | Real car, practice and race. | A measurable increase in laps per minute (M-1) over the AT-3 baseline, recorded in the results history. |
+
+AT-3 requires 3 out of 3 attempts, in order to show **reliability** and not a lucky run. The number of attempts in the actual race is still open (OI-7).
+
+### 6.8 Race Recording Protocol (assignment task 9)
+For every race and every real-car test session, the run folder shall contain:
+
+| Item | Priority |
+|---|---|
+| Original video, overlay video, CSV and timing log (FR-REC-1 to -3, FR-REC-10). | Must |
+| The profiles used (FR-REC-9). | Must |
+| A short notes file: track, profile, result (laps, out-of-lane events) and what happened. | Must |
+| An external (third-person) video of the car on the track, for example from a phone. | Should |
 
 ## 7. Open Issues
 
@@ -475,6 +654,58 @@ _To be written._
 | OI-3 | How does the laptop send commands to the car (the "starting point")? | Defines the command-sink interface for Live mode. | Course material | Open |
 | OI-4 | How is the live FPV video received on the laptop, and what is its latency? | Defines the frame-source interface, and the latency to model in the simulator. | Team measurement (P2) | Open — to be measured by the team once the car is received. Until then, the simulator uses a configurable latency with a conservative estimate. |
 | OI-5 | Links to the assignment video and the additional videos folder. | Needed for P1a and the benchmark set. | Course material | **Partly resolved:** the videos are available, but most of them show tracks similar to the sample. Real-video variety is limited, so track variety must come mainly from the simulator (domain randomization). |
+| OI-6 | Which laptop will be used for the demo and the race? | Performance must be verified on it (NFR-HW-2). | Team | Open — until decided, the reference laptop (NFR-HW-1) applies. |
+| OI-7 | How many attempts does each team get in the race, and how is the result counted (best attempt, average)? | Affects the race strategy: how aggressive the profile can be. | Course staff | Open |
 
-## Appendix A — Traceability to Assignment
-_To be written._
+## Appendix A — Traceability
+
+### A.1 Assignment → Requirements and Verification
+Every item of the Ex4 assignment, mapped to the requirements that cover it and to how it is verified.
+
+**Problem statement and guidelines:**
+
+| Assignment item | Covered by | Verified by |
+|---|---|---|
+| Real-time control loop from an FPV video feed | Ch. 3 (architecture), FR-SRC-3/5, FR-CTL-1..3, FR-OUT-2, NFR-PERF-1..3 | 6.4, AT-3 |
+| Maximize laps in 1 minute without leaving the lane | FR-PLN-2..7, FR-TRN-1..3, definition of *Out of lane* (1.4) | M-1, M-3, AT-4 |
+| G1 — The track may change; minimum is one lap in < 1 minute | FR-PER-2, FR-CAL-6..9, FR-SIM-5, NFR-ROB-1..3, A1–A6 | NFR-ROB-1 on the test set, AT-3 |
+| G2a — Center line and Wheel/Speed overlay on a given video, in real time | FR-SRC-1, FR-PER-1, FR-REC-2/3/5, NFR-PERF-6 | AT-1 |
+| G2b — Simulation close to the physical video; control demonstrated in it | FR-SIM-1..12, FR-OUT-1, NFR-PERF-5 | AT-2, FR-SIM-12 comparison |
+| G3 — Race in TA sessions and in class | 6.6, 6.7, 6.8 | AT-3, AT-4 |
+| G4 — No human in the loop | 2.6 (constraint 1), FR-UI-1, FR-SAF-1..6 | AT-3 (no input during runs) |
+| G5 — Repository usable by any student (KISS) | 2.6 (constraint 5), FR-CAL-5, FR-UI-1..5, NFR-USE-1..4, NFR-ENV-1..3 | Fresh-install and hallway tests (6.4) |
+
+**To-Do list:**
+
+| # | Assignment task | Covered by | Verified by |
+|---|---|---|---|
+| 1 | Repository, problem and scope in the README | 1.2, 1.3, NFR-USE-3 | README review (P0 exit) |
+| 2 | SRS document | This document | Review (P0 exit) |
+| 3 | Technical review of related simulations | 3.9 (selection deferred to the review), P0 in 2.2 | Review document (P0 exit) |
+| 4 | Optimal simulation, as close as possible to the real video and car | FR-SIM-1..12, NFR-PERF-5, Replica set (6.2) | FR-SIM-12 comparison, AT-2 |
+| 5 | Control-loop framework in the simulation | Ch. 3, FR-PLN, FR-CTL, FR-OUT-1, FR-SAF | L3 tests, AT-2 |
+| 6 | Overlay on real video: lane center, Wheel and Speed (no reverse) | FR-REC-2/5/6, FR-CTL-1 (forward only), 2.6 (constraint 3) | AT-1 |
+| 7 | Training mechanism and benchmark, in simulation and on real videos | FR-TRN-1..10, 6.2, 6.3 | VER-2, VER-3 |
+| 8 | Testing strategy | Chapter 6 | VER-1, 6.4 |
+| 9 | Recorded races: original video, overlay video, CSV `<time, frame, wheel, speed>` at the original frame rate | FR-REC-1..4, FR-REC-8, 6.8 | Check of every run folder |
+| 10 | Well-recorded demo in class | 6.8 (including the external video), FR-REC-6 | Demo (P4) |
+| 11 | Short description of the framework results | VER-3, VER-5 (results history and graphs) | Final report (P4) |
+
+### A.2 Must Requirements → Verification
+Every **Must** requirement, mapped to its test level (6.1), as required by NFR-MNT-2. Should and Could requirements are tested when implemented.
+
+| Area | Must requirements | Verified at | How |
+|---|---|---|---|
+| Frame sources | FR-SRC-1..6 | L1, L2, L3, L4 | Unit tests per source; the newest-frame behavior is tested with a simulated slow consumer. |
+| Camera calibration | FR-CAL-1, -2, -3, -4 | L1, L4 | Calibration on known synthetic images (known answer); real calibration in protocol step 1. |
+| Track calibration | FR-CAL-6, -7, -9 | L2, L3 | Calibration on simulated tracks (compared with ground truth) and on real videos (compared with labels). |
+| Preprocess | FR-PRE-1, -2, -3 | L1 | Known points map to the expected car-frame coordinates. |
+| Perception | FR-PER-1, -2, -3, -6, -7, -8, -9, -11 | L1, L2, L3 | Unit tests per detector and for fusion; M-6 on labeled frames; color-independence checked on randomized simulated tracks. |
+| Planner | FR-PLN-1, -3, -6, -7 | L1, L3 | Unit tests on synthetic lanes; M-4 (clearance) and M-3 in simulation. |
+| Controller | FR-CTL-1, -2, -3 | L1, L3 | Unit tests (straight path → 50%; rate limit); M-5, M-8 in simulation. |
+| Command sinks | FR-OUT-1, -2, -3, -4 | L1, L3, L4 | Unit tests on the mapping; protocol step 1 on the real car. |
+| Recording | FR-REC-1, -2, -3, -4, -5, -8 | L1, L2, L3 | The CSV has one row per source frame with the right columns; the frame count matches the video; recording delay does not change M-10. |
+| Safety | FR-SAF-1..6 | L1, L3, L4 | The timed stop tests in 6.4, in simulation and in protocol step 1. |
+| Simulator | FR-SIM-1..9, -12 | L1, L3 | Unit tests on the motion model; same seed → same tracks; ground-truth lap counting checked on a known track; FR-SIM-12 side-by-side. |
+| Training and benchmark | FR-TRN-1, -2, -3, -4, -5, -7, -8 | L3, L5 | A short search run improves the objective; held-out validation is reported; benchmark outputs all metrics. |
+| User interface | FR-UI-1..4 | L5 | Fresh-install test and hallway test (NFR-USE-1, -4). |
