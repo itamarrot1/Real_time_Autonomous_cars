@@ -5,7 +5,7 @@
 |---|---|
 | Document version | 0.1 (draft) |
 | Date | 2026-12-08 |
-| Status | In progress — chapters 1–2 and 7 drafted |
+| Status | In progress — chapters 1–3 and 7 drafted |
 | Authors | _TBD_ |
 
 ---
@@ -172,7 +172,115 @@ In a recorded video the next frame does not depend on our commands. Offline mode
 - **D3.** Sample FPV videos are supplied by the course. They are used for development and testing, but each one shows only one track and setup. The system must not be tuned to any single video.
 
 ## 3. System Architecture
-_To be written._
+
+This chapter describes the high-level structure of the system: its modules, the data they exchange, and how they run. It defines **what** each part is responsible for. The algorithms inside each part are specified in chapter 4.
+
+### 3.1 Overview
+
+```
+                      ┌──────────────────── Config & Calibration ────────────────────┐
+                      │        (car profile · track profile · driving profile)        │
+                      ▼               ▼               ▼              ▼                ▼
+ ┌──────────┐   ┌────────────┐   ┌────────────┐   ┌─────────┐   ┌────────────┐   ┌──────────┐
+ │  Frame   │──►│ Preprocess │──►│ Perception │──►│ Planner │──►│ Controller │──►│ Command  │
+ │  Source  │   │            │   │ (detectors │   │         │   │            │   │  Sink    │
+ │          │   │            │   │  + fusion) │   │         │   │            │   │          │
+ └──────────┘   └────────────┘   └────────────┘   └─────────┘   └────────────┘   └──────────┘
+      │                                │               │              │               ▲
+      │                                ▼               ▼              ▼               │
+      │                         ┌──────────────────────────────────────────┐          │
+      └────────────────────────►│        Recorder & Overlay (background)    │          │
+                                └──────────────────────────────────────────┘          │
+                                ┌──────────────────────────────────────────┐          │
+                                │             Safety Watchdog              │──────────┘
+                                └──────────────────────────────────────────┘   (can force stop)
+```
+
+### 3.2 Modules
+
+| Module | Responsibility | Input | Output |
+|---|---|---|---|
+| **Frame Source** | Delivers camera frames with a timestamp and frame index. Implementations: simulator, video file, live camera. | — | `Frame` |
+| **Preprocess** | Undistorts the lens, applies the region of interest, and warps to the bird's-eye view. The geometry comes from calibration, and the undistortion and warp are combined into one precomputed mapping. | `Frame` | Prepared image(s) |
+| **Perception** | Runs the active detectors and fuses their results into one estimate of the lane. | Prepared image(s) | `LaneEstimate` |
+| **Planner** | Chooses the target path inside the lane and the target speed, according to the driving mode (Center / Racing) and the safety margin. | `LaneEstimate` | `PlannedPath` |
+| **Controller** | Converts the planned path into steering and throttle commands. | `PlannedPath` | `Command` |
+| **Command Sink** | Delivers the command. Implementations: simulated car, real car, log only (offline video). | `Command` | — |
+| **Recorder & Overlay** | Writes the original video, the overlay video and the CSV log, without delaying the driving loop. | Frames, estimates, commands | Files |
+| **Safety Watchdog** | Monitors the system and forces a stop when an unsafe condition is detected (3.8). | System status | Stop command |
+| **Config & Calibration** | Loads profiles and runs the calibration procedures that produce them (3.6). | Profile files, calibration frames | Parameters for all modules |
+
+### 3.3 Data Contracts
+Modules communicate **only** through the data types below. This allows any module implementation to be replaced without changing the others.
+
+| Type | Main content |
+|---|---|
+| `Frame` | Image, capture timestamp, frame index, source frame rate. |
+| `LaneEstimate` | Left boundary, right boundary and center line, each as a polyline in the car frame (3.4), each with its own confidence (or *not visible*). Also: lane width estimate, overall confidence (0–1), and which detectors contributed. |
+| `PlannedPath` | Target path (polyline in the car frame), look-ahead point, target speed, and the active driving mode. |
+| `Command` | Wheel (0–100%, 50 = straight), Speed (0–100%), timestamp, and a source tag (controller / watchdog). |
+
+### 3.4 Coordinate System and Units
+- All geometry after Preprocess is expressed in **metric units, in the car frame**. The origin is at the car (camera footprint on the ground), the x-axis points forward and the y-axis points left.
+- The mapping from image pixels to the car frame is produced by **camera calibration**, and stored in the car profile.
+- Using metric units makes parameters such as lane width, safety margin and look-ahead distance meaningful across different cameras, cars and the simulator, and allows a direct comparison between simulation and reality.
+
+### 3.5 Execution Model
+
+The execution model depends on the operating mode:
+
+| Mode | Model | Reason |
+|---|---|---|
+| Offline video | Single sequential loop; every frame is processed. | The file waits for us, so there is no real-time pressure. Processing time is still measured. |
+| Simulation | Single sequential loop. The simulator can either wait for each command (lock-step), or run in real time with simulated latency. | Lock-step makes runs repeatable for tuning. Real-time mode tests the system under realistic timing. |
+| Live | Three concurrent workers (below). | The real world does not wait for us, so latency has to be kept to a minimum. |
+
+**Live mode workers:**
+1. **Capture worker:** reads frames from the camera as soon as they arrive, and keeps **only the newest one**. Older, unprocessed frames are dropped, so the driving loop always works on the most recent view of the world.
+2. **Driving loop (main):** takes the newest frame, then runs Preprocess → Perception → Planner → Controller → Command Sink. It hands its results to the recorder without waiting.
+3. **Recording worker:** receives **every** source frame, together with the results, through a queue, and writes them to disk at its own pace. Slow disk writes never delay steering.
+
+**Recording rule for dropped frames:** the CSV has one row per **source** frame, as the assignment requires. For a frame that the driving loop skipped, the row records the command **in effect** at that moment (the last command sent), and a `processed` column marks whether that frame was actually processed.
+
+### 3.6 Configuration Profiles
+All tunable values live in three separate profiles, so that one part can be changed without touching the others:
+
+| Profile | Contents | Changes when… |
+|---|---|---|
+| **Car profile** | Camera calibration (lens distortion, mounting height and angle), steering and throttle mapping, car dimensions, maximum speed, measured latency. | The car or the camera changes. |
+| **Track profile** | Learned track appearance (surface and markings), lane width, region-of-interest settings. | The track changes. Created by the calibration procedure, without editing code. |
+| **Driving profile** | Driving mode (Center / Racing), aggressiveness, safety margin, controller gains, speed limits, active detectors. | We tune behavior. This is the profile that "training" optimizes. |
+
+### 3.7 Perception: Detector Plug-ins and Fusion
+- Each lane-detection method is a separate **detector** with a common interface: it receives the prepared image(s) and returns a partial lane estimate with a confidence.
+- The initial detectors are planned to be: **marking detector** (boundary lines and center marking), **surface detector** (drivable-area appearance) and **edge detector** (where the track surface ends). Their algorithms are specified in chapter 4.
+- The **fusion** step combines the available detector outputs, weighted by confidence, into one `LaneEstimate`, and uses earlier frames to keep the estimate stable (temporal smoothing).
+- The driving profile selects which detectors are active. New detectors (for example, a learned segmentation model) can be added without changing existing code, and compared through the benchmark (chapter 6).
+
+### 3.8 Safety Watchdog
+The watchdog forces Speed = 0 when any of these happens:
+- No new frame has arrived within a configurable timeout (for example, the camera disconnected).
+- The overall lane confidence stays below a configurable threshold for longer than a configurable time.
+- The driving loop stops responding or raises an unhandled error.
+- The operator presses the emergency-stop key.
+
+The watchdog is active in **all** closed-loop modes, including simulation, so that it is tested before the real car is available.
+
+### 3.9 Simulator Integration
+- Any simulator connects through an **adapter** that implements the same two interfaces: Frame Source (renders the car's camera view) and Command Sink (applies Wheel/Speed to the simulated car).
+- Therefore the simulator can be replaced without changing the driving code.
+- The choice of simulator is made in the technical review (assignment task 3). The fidelity requirements for the simulator are specified in chapter 4.
+
+### 3.10 Extension Points
+The architecture is designed so that the following can be added later without changing the existing structure:
+
+| Extension | Where it plugs in |
+|---|---|
+| Learned lane detector (segmentation model) | A new detector in Perception (3.7). |
+| Sub-lane mode (driving in one half of the road) | Perception output (center marking treated as a boundary) plus a Planner option. |
+| Track memory (learning the turn sequence over laps) | A Planner component that uses earlier laps. |
+| GPU acceleration | Inside individual modules, without changing the interfaces. |
+| A different simulator or car | A new adapter (3.9) or car profile (3.6). |
 
 ## 4. Functional Requirements
 _To be written._
