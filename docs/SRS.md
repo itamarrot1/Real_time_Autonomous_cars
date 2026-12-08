@@ -5,7 +5,7 @@
 |---|---|
 | Document version | 0.1 (draft) |
 | Date | 2026-12-08 |
-| Status | In progress — chapters 1–2 drafted |
+| Status | In progress — chapters 1–2 and 7 drafted |
 | Authors | _TBD_ |
 
 ---
@@ -39,7 +39,11 @@ The minimum for passing is **one full lap in under 60 seconds without leaving th
 - Hardware design or modification of the RC car.
 - Multi-car racing, overtaking or obstacle avoidance.
 - Driving in reverse.
-- Tracks that break the assumptions listed in chapter 2 (for example, multi-lane roads or non-flat surfaces).
+- Changing lanes while driving.
+- Tracks that break the assumptions listed in chapter 2 (for example, non-flat surfaces).
+
+**Optional future extension (not required for the current version):**
+- **Sub-lane mode:** treating a center marking as a boundary and driving in only one half of the road (for example, the right half, like on a normal two-way road). The architecture must make this possible to add later, but it will not be implemented unless the core system is complete and time allows.
 
 ### 1.4 Definitions and Acronyms
 
@@ -47,9 +51,11 @@ The minimum for passing is **one full lap in under 60 seconds without leaving th
 |---|---|
 | **FPV** | First-Person View: the video from a camera mounted on the car. |
 | **Frame** | A single image from the video stream. |
-| **Lane / Corridor** | The drivable area between the left and right track boundaries. |
-| **Boundary** | The left or right limit of the lane (a painted line, tape, or the edge of the track surface). |
-| **Center line** | The geometric middle of the lane. It is **computed**, and does not have to be painted on the track. |
+| **Lane / Corridor** | The whole drivable road between the two **outer** boundaries. If the road has a center marking (for example, a dashed line), it is only a marking. It is **not** a boundary, and the car may cross it. |
+| **Out of lane** | **Any single wheel** crosses an outer boundary. Therefore the whole footprint of the car, plus a safety margin, must stay inside the lane at all times. Crossing the center marking is **not** out of lane. |
+| **Boundary** | The left or right outer limit of the lane (a painted line, tape, or the edge of the track surface). |
+| **Center marking** | An optional line painted along the middle of the road. When visible, it is used as an extra cue for finding the center line. |
+| **Center line** | The geometric middle of the lane. It is **computed** from all available cues (boundaries, surface, center marking), and does not have to be painted on the track. |
 | **Racing line** | A target path inside the lane that reduces lap time (outside, then inside, then outside through a turn). |
 | **Apex** | The point of a turn where the racing line is closest to the inner boundary. |
 | **Wheel** | Steering command, 0–100%. 50% = straight, below 50% = left, above 50% = right. |
@@ -149,7 +155,7 @@ In a recorded video the next frame does not depend on our commands. Offline mode
 ### 2.7 Assumptions and Dependencies
 
 **Track assumptions** define the class of tracks the system must handle. Any track that meets them is supported, whatever its colors, materials or layout.
-- **A1.** The track is a single closed lane on a flat surface.
+- **A1.** The track is a single closed road on a flat surface, bounded by two outer boundaries. It may have a center marking, which the car is allowed to cross (see the definition of *Lane* in 1.4).
 - **A2.** The lane can be told apart visually from its surroundings, by boundary markings, by a different surface appearance, or both. A center marking is optional.
 - **A3.** The lane width is roughly constant along the track and wider than the car.
 - **A4.** The car starts inside the lane, facing along the track direction.
@@ -178,7 +184,14 @@ _To be written._
 _To be written._
 
 ## 7. Open Issues
-_To be written._
+
+| # | Question | Why it matters | Ask / owner | Status |
+|---|---|---|---|---|
+| OI-1 | What counts as "getting out of the lane"? Is one wheel crossing an outer boundary already out, or only the whole car? | Sets the safety margin, and how far the racing line may go toward the boundaries. | Course staff | **Resolved:** one wheel out = out of lane (see *Out of lane* in 1.4). |
+| OI-2 | Confirm that the whole road between the outer boundaries is the lane, and that crossing the center marking is allowed. | The current design assumes this (1.4, A1). If it is wrong, sub-lane mode becomes mandatory. | Course staff | **Resolved:** crossing the center marking is allowed, and the racing mode is expected to use it. |
+| OI-3 | How does the laptop send commands to the car (the "starting point")? | Defines the command-sink interface for Live mode. | Course material | Open |
+| OI-4 | How is the live FPV video received on the laptop, and what is its latency? | Defines the frame-source interface, and the latency to model in the simulator. | Team measurement (P2) | Open — to be measured by the team once the car is received. Until then, the simulator uses a configurable latency with a conservative estimate. |
+| OI-5 | Links to the assignment video and the additional videos folder. | Needed for P1a and the benchmark set. | Course material | **Partly resolved:** the videos are available, but most of them show tracks similar to the sample. Real-video variety is limited, so track variety must come mainly from the simulator (domain randomization). |
 
 ## Appendix A — Traceability to Assignment
 _To be written._
