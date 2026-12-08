@@ -5,7 +5,7 @@
 |---|---|
 | Document version | 0.1 (draft) |
 | Date | 2026-12-08 |
-| Status | In progress — chapters 1–3 and 7 drafted |
+| Status | In progress — chapters 1–4 and 7 drafted |
 | Authors | _TBD_ |
 
 ---
@@ -283,7 +283,182 @@ The architecture is designed so that the following can be added later without ch
 | A different simulator or car | A new adapter (3.9) or car profile (3.6). |
 
 ## 4. Functional Requirements
-_To be written._
+
+### 4.0 Conventions
+- **IDs:** each requirement has an ID of the form `FR-<AREA>-<n>`, and is referenced by it in tests (chapter 6) and in the traceability appendix.
+- **Priority (MoSCoW):**
+  - **Must:** required to pass the assignment gates or the minimum race requirement.
+  - **Should:** important for a good result, but not blocking.
+  - **Could:** implemented only if time allows.
+- **Baseline approach:** some sections end with a short note on the algorithm we plan to start with. These notes are **not binding**: a requirement is met by any method that satisfies it.
+- Performance figures (time budgets, rates) are specified in chapter 5, not here.
+
+### 4.1 Frame Sources (SRC)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-SRC-1 | The system shall read frames from a recorded video file, together with the frame index and the original frame rate. | Must |
+| FR-SRC-2 | The system shall receive frames from the simulator through the simulator adapter. | Must |
+| FR-SRC-3 | The system shall receive frames from the car's live FPV video feed. | Must |
+| FR-SRC-4 | Every frame shall carry a capture timestamp and a frame index. | Must |
+| FR-SRC-5 | In Live mode, the source shall always provide the newest available frame, and drop older unprocessed frames (3.5). | Must |
+| FR-SRC-6 | The source in use (file / simulator / live) shall be chosen by configuration or a command-line option, without any code change. | Must |
+
+### 4.2 Calibration (CAL)
+
+**Camera calibration (once per car / camera):**
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-CAL-1 | The system shall provide a guided tool that computes the lens-distortion parameters from images of a printed calibration pattern (for example, a checkerboard on an A4 page). | Must |
+| FR-CAL-2 | The system shall provide a guided tool that computes the image-to-ground mapping, from four points at known distances on the floor that the user clicks in a frame. | Must |
+| FR-CAL-3 | Camera calibration results shall be saved to the car profile. | Must |
+| FR-CAL-4 | In Simulation mode, the camera parameters shall be taken directly from the simulator configuration, with no calibration step. | Must |
+| FR-CAL-5 | Each calibration tool shall explain every step on screen, so that it can be used by a non-CS student. | Should |
+
+**Track calibration (once per track):**
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-CAL-6 | With the car placed inside the lane (assumption A4), the system shall automatically learn the track appearance (surface, and boundary markings where present) and the lane width. | Must |
+| FR-CAL-7 | The system shall show the result of automatic track calibration (the detected lane drawn on the frame), so the user can confirm it. | Must |
+| FR-CAL-8 | The user shall be able to correct the track calibration manually, by marking the surface and the boundaries on a frame, without editing code. | Should |
+| FR-CAL-9 | Track calibration results shall be saved to the track profile. | Must |
+| FR-CAL-10 | During driving, the learned track appearance shall adapt gradually to changes in lighting. | Should |
+
+> **Baseline approach:** standard camera calibration from a checkerboard pattern, plus a 4-point homography for the ground plane. For track appearance: sample the image area directly in front of the car as "surface", and model the markings as what stands out from it.
+
+### 4.3 Preprocess (PRE)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-PRE-1 | The system shall correct lens distortion using the car profile. | Must |
+| FR-PRE-2 | The system shall transform the image into a bird's-eye view in metric car-frame coordinates (3.4). | Must |
+| FR-PRE-3 | The region of interest (for example, the area below the horizon) shall be set from the profiles, and not hard-coded. | Must |
+| FR-PRE-4 | Distortion correction and the bird's-eye transform shall be precomputed once, and applied to each frame as one mapping step. | Should |
+
+### 4.4 Perception (PER)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-PER-1 | For every processed frame, the system shall produce a `LaneEstimate` (3.3): left boundary, right boundary and center line, each with a confidence or marked *not visible*, plus an overall confidence. | Must |
+| FR-PER-2 | Lane detection shall not rely on any fixed color. It shall rely on the track appearance learned in calibration, and on the contrast between markings and surface. | Must |
+| FR-PER-3 | The system shall detect boundary markings (continuous or dashed) where present. | Must |
+| FR-PER-4 | The system shall detect the drivable surface area, so that a lane can be found even without painted boundaries. | Should |
+| FR-PER-5 | The system shall detect the edge of the track surface against its surroundings. | Could |
+| FR-PER-6 | When a center marking is present, the system shall use it as an extra cue for the center line, but shall **not** treat it as a boundary (1.4). | Must |
+| FR-PER-7 | When only one boundary is visible, the system shall estimate the other one from the calibrated lane width. | Must |
+| FR-PER-8 | The fusion step shall combine all active detectors, weighted by their confidence. | Must |
+| FR-PER-9 | The estimate shall be smoothed over time. When detection fails in a single frame, the system shall use the previous estimate instead of producing a sudden jump. | Must |
+| FR-PER-10 | Dark or bright objects outside the lane (people, furniture, shadows) and isolated track defects (folds, seams) shall not be accepted as boundaries. | Should |
+| FR-PER-11 | Which detectors are active shall be set in the driving profile. | Must |
+| FR-PER-12 | A learned segmentation model can be added as an extra detector. | Could |
+
+> **Baseline approach:** threshold the bird's-eye image against the learned surface appearance (adaptive, not color-specific). Then find marking pixels with a sliding-window search, fit smooth curves for each boundary and for the center marking, and combine them with confidence weights and temporal filtering.
+
+### 4.5 Planner (PLN)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-PLN-1 | **Center mode:** the planned path shall follow the computed center line. | Must |
+| FR-PLN-2 | **Racing mode:** the planned path shall use the lane width to take turns along a wider radius (outside before the turn, inside at the apex, outside on exit), and may cross the center marking. | Should |
+| FR-PLN-3 | In every mode, the planned path shall keep the whole car footprint plus the configured safety margin inside the outer boundaries (definition of *Out of lane*, 1.4). | Must |
+| FR-PLN-4 | The aggressiveness of Racing mode (how much of the lane width may be used) shall be configurable. | Should |
+| FR-PLN-5 | When the overall confidence is below a configurable threshold, the planner shall fall back to Center mode. | Should |
+| FR-PLN-6 | The planner shall compute a target speed from: (a) the curvature of the path ahead, (b) the overall confidence, and (c) the maximum speed in the profiles. | Must |
+| FR-PLN-7 | Slowing down for a turn shall start **before** the turn, using the path ahead, to make up for system latency. | Must |
+| FR-PLN-8 | **Track memory:** using the turn sequence learned in earlier laps to prepare for turns before they are visible. | Could |
+| FR-PLN-9 | **Sub-lane mode:** driving in one half of the road, with the center marking treated as a boundary (1.3). | Could |
+
+### 4.6 Controller (CTL)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-CTL-1 | The controller shall produce Wheel (0–100%, 50% = straight, below 50% = left, above 50% = right) and Speed (0–100%, forward only). | Must |
+| FR-CTL-2 | The steering command shall be computed from a look-ahead point on the planned path, and the look-ahead distance shall be configurable. | Must |
+| FR-CTL-3 | The steering command shall be smoothed, and its rate of change limited, to prevent oscillation. | Must |
+| FR-CTL-4 | Speed changes shall be rate-limited (acceleration and braking limits from the car profile). | Should |
+| FR-CTL-5 | The look-ahead distance may grow with speed. | Could |
+
+> **Baseline approach:** Pure Pursuit: steer along the arc that passes through the look-ahead point, converted to Wheel % through the steering mapping in the car profile.
+
+### 4.7 Command Sinks (OUT)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-OUT-1 | The system shall send each command to the simulated car through the simulator adapter. | Must |
+| FR-OUT-2 | The system shall send each command to the real car through the course-supplied interface (OI-3). | Must |
+| FR-OUT-3 | In Offline video mode, commands shall be logged and drawn only. | Must |
+| FR-OUT-4 | The mapping from Wheel/Speed % to the car's actual signals (center trim, steering limits, throttle range) shall be set in the car profile. | Must |
+| FR-OUT-5 | The system shall provide a simple tool to calibrate that mapping (for example, finding the Wheel value at which the car drives straight). | Should |
+
+### 4.8 Recording and Overlay (REC)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-REC-1 | For every run, the system shall save the **original video** at the original frame rate. | Must |
+| FR-REC-2 | For every run, the system shall save an **overlay video** at the original frame rate. | Must |
+| FR-REC-3 | For every run, the system shall save a **CSV** with one row per source frame, with the columns `time, frame, wheel, speed` (as the assignment requires), followed by `processed`. | Must |
+| FR-REC-4 | For a source frame that was not processed, the CSV row shall record the command in effect at that moment (3.5). | Must |
+| FR-REC-5 | The **basic** overlay shall show the computed center line in yellow, and the current Wheel and Speed values. | Must |
+| FR-REC-6 | The **detailed** overlay shall also show the detected boundaries, the planned path (in another color), the confidence, the processing rate (FPS) and the driving mode. | Should |
+| FR-REC-7 | The overlay level (basic / detailed) shall be selected in the configuration. | Should |
+| FR-REC-8 | Recording shall not delay the driving loop (3.5). | Must |
+| FR-REC-9 | Each run shall be saved in its own folder, together with a copy of the profiles used, so that any run can be reproduced and compared. | Should |
+| FR-REC-10 | The system shall log the processing time of each pipeline stage for every frame. | Should |
+
+### 4.9 Safety (SAF)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-SAF-1 | The watchdog shall command Speed = 0 when no new frame arrives within a configurable timeout. | Must |
+| FR-SAF-2 | The watchdog shall command Speed = 0 when the overall confidence stays below a configurable threshold for longer than a configurable time. | Must |
+| FR-SAF-3 | The watchdog shall command Speed = 0 when the driving loop stops responding or fails with an error. | Must |
+| FR-SAF-4 | An emergency-stop key shall stop the car at once in every closed-loop mode. | Must |
+| FR-SAF-5 | When the program exits for any reason, the last command sent to the car shall be a stop command. | Must |
+| FR-SAF-6 | The watchdog shall be active in Simulation mode as well as in Live mode. | Must |
+
+### 4.10 Simulator (SIM)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-SIM-1 | The simulator shall render the car's camera view with configurable camera height, tilt, field of view, resolution and frame rate. | Must |
+| FR-SIM-2 | The simulator shall model lens distortion similar to the real FPV camera. | Must |
+| FR-SIM-3 | The simulator shall model the car's motion with a kinematic model (for example, a bicycle model) that has a limited steering angle, acceleration and maximum speed, all configurable. | Must |
+| FR-SIM-4 | The simulator shall model a configurable latency between a command and its effect. | Must |
+| FR-SIM-5 | The simulator shall generate random tracks that vary in layout, surface and marking colors, lane width, and whether a center marking is present (domain randomization). | Must |
+| FR-SIM-6 | The simulator shall support a fixed random seed, so that the same tracks can be reproduced. | Must |
+| FR-SIM-7 | The simulator shall report ground truth: car pose, lane position, laps completed and out-of-lane events. | Must |
+| FR-SIM-8 | The simulator shall support both lock-step and real-time execution (3.5). | Must |
+| FR-SIM-9 | The simulator shall be able to run without a display (headless), for batch tuning. | Must |
+| FR-SIM-10 | The simulator shall model lighting changes, motion blur, image noise and objects outside the track. | Should |
+| FR-SIM-11 | The simulator shall model track defects (folds, seams, reflections) and wheel slip. | Could |
+| FR-SIM-12 | The system shall provide a tool that shows a simulated frame next to a real frame from a similar viewpoint, to demonstrate how close the simulation is to reality. | Must |
+
+### 4.11 Training and Benchmark (TRN)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-TRN-1 | The system shall provide an automatic search over driving-profile parameters (for example, look-ahead distance, speeds, aggressiveness, detection thresholds), run in the headless simulator. | Must |
+| FR-TRN-2 | The search objective shall reward laps per minute, and apply a heavy penalty to every out-of-lane event. | Must |
+| FR-TRN-3 | The search shall run on many random tracks, and the selected parameters shall be validated on held-out tracks that were not used in the search. | Must |
+| FR-TRN-4 | The system shall provide a benchmark that runs a given profile on a fixed set of simulated tracks, and reports the metrics defined in chapter 6. | Must |
+| FR-TRN-5 | The system shall provide a perception benchmark on real videos, against a small set of manually labeled frames. | Must |
+| FR-TRN-6 | The system shall provide a simple tool for labeling the lane in real frames. | Should |
+| FR-TRN-7 | In the simulator, laps and out-of-lane events shall be counted automatically (from FR-SIM-7). | Must |
+| FR-TRN-8 | On the real car, laps and out-of-lane events shall be counted by an observer and checked against the recorded videos. | Must |
+| FR-TRN-9 | Automatic lap counting on the real car. | Could |
+| FR-TRN-10 | Training a learned lane-segmentation model on simulator data (to be used as FR-PER-12). | Could |
+
+### 4.12 User Interface (UI)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-UI-1 | Every mode shall start with a single command (for example, `python run.py --mode sim`). | Must |
+| FR-UI-2 | A live window shall show the overlay while the system runs. | Must |
+| FR-UI-3 | The live window shall support keys for start, stop and emergency stop. | Must |
+| FR-UI-4 | All settings shall be changed through the profile files or command-line options, without editing code. | Must |
+| FR-UI-5 | Errors shall be reported with clear messages that say what to do (for example, "camera not found — check the receiver connection"). | Should |
 
 ## 5. Non-Functional Requirements
 _To be written._
