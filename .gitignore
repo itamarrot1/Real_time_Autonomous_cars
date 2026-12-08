@@ -1,0 +1,36 @@
+# --- Videos: stored outside the repository (SRS 6.2, TD-3) ---
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+data/videos/
+
+# --- Run outputs: videos, CSV, logs (SRS FR-REC-9) ---
+runs/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# --- Virtual environments ---
+.venv/
+venv/
+env/
+
+# --- Editors and OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Local Claude Code settings ---
+.claude/settings.local.json
