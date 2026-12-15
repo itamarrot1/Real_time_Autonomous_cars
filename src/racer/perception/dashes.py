@@ -19,6 +19,8 @@ from typing import Optional
 import cv2
 import numpy as np
 
+from racer.perception.fitting import CurveFitParams, fit_center_line
+
 
 @dataclass
 class DashParams:
@@ -41,6 +43,10 @@ class DashParams:
     full_confidence_dashes: int = 5  # a chain this long (and well aligned) gets full confidence
     fit_tolerance: float = 0.25  # curve-to-dash distance, in dash lengths, that halves the fit quality
     max_tilt: float = 65.0  # degrees from vertical: a center dash ahead of the car never lies flat
+    # --- curve fit and range (v3.2) ---
+    fit: CurveFitParams = field(default_factory=lambda: CurveFitParams(quad_min_points=4))
+    extend_below: float = 0.15  # the line may continue below the nearest dash by at most this fraction of the height
+    max_dash_residual: float = 0.5  # every used dash center must lie within this many dash lengths of the curve
 
 
 @dataclass
@@ -201,22 +207,27 @@ class DashDetector:
         s = 1.0 / k
         ys = np.array([b.cy for b in best]) * s
         xs = np.array([b.cx for b in best]) * s
-        deg = 2 if len(best) >= 4 else 1
-        fit = np.polyfit(ys, xs, deg)
-        if deg == 1:
-            fit = np.concatenate([[0.0], fit])
-        # The line is valid from the first dash's near end down to the image bottom
-        # (the dash continues toward the car), up to the last dash.
+        lengths = np.array([b.length for b in best]) * s
+        # Restrained fit (perception/fitting.py); bigger (nearer) dashes weigh more.
+        fit, kept = fit_center_line(ys, xs, lengths / lengths.max(), W, p.fit)
+        ys, xs, lengths = ys[kept], xs[kept], lengths[kept]
+        dash_len = float(np.mean(lengths))
+        resid = np.abs(np.polyval(fit, ys) - xs)
+        if len(ys) < 2 or resid.max() > p.max_dash_residual * dash_len:
+            debug["rejected"] = "curve does not pass through the dashes"
+            return DashResult([], None, (0.0, 0.0), 0.0, debug)
+        # Range: from the farthest dash down to the nearest one, plus a short continuation
+        # toward the car - not all the way to the image bottom when the nearest dash is far.
         y_top = float(ys.min())
-        y_bottom = float(H - 1)
+        y_bottom = float(min(H - 1, ys.max() + p.extend_below * H))
         # Confidence: more dashes = more evidence, and the curve must pass close to the dash centers.
         # 2 dashes -> 0.25 * 0.8 + 0.2 = 0.4 at best; 5+ well-aligned dashes -> 1.0.
-        count = min(1.0, (len(best) - 1) / (p.full_confidence_dashes - 1))
-        rms = float(np.sqrt(np.mean((np.polyval(fit, ys) - xs) ** 2)))
-        dash_len = float(np.mean([b.length for b in best])) * s
+        count = min(1.0, (len(ys) - 1) / (p.full_confidence_dashes - 1))
+        rms = float(np.sqrt(np.mean(resid ** 2)))
         fit_quality = 1.0 / (1.0 + rms / max(p.fit_tolerance * dash_len, 1e-6))
         conf = 0.2 + 0.8 * count * fit_quality
-        return DashResult(best, fit, (y_top, y_bottom), conf, debug)
+        chain = [b for b, k_ in zip(best, kept) if k_]  # only the dashes the curve actually uses
+        return DashResult(chain, fit, (y_top, y_bottom), conf, debug)
 
 
 def _beside(gray: np.ndarray, b: Blob) -> float:

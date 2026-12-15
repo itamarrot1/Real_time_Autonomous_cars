@@ -19,12 +19,13 @@ All tunable numbers live in BasicDetectorParams, not inside the code (2.6, const
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 import cv2
 import numpy as np
 
+from racer.perception.fitting import CurveFitParams, fit_center_line
 from racer.types import LaneEstimate
 
 
@@ -53,8 +54,12 @@ class BasicDetectorParams:
     # --- stabilization (v0.1) ---
     jump_gate: float = 0.08  # reject a center point that moved more than this (fraction of width)
     point_smoothing: float = 0.5  # 0 = no smoothing over time, close to 1 = very smooth
-    bend_evidence: float = 0.6  # use a curve only if it cuts the straight-line error below this ratio
     confidence_decay: float = 0.7  # confidence multiplier on each failed frame
+    # --- curve fit (v3.2): straight by default, restrained parabola, see perception/fitting.py ---
+    fit: CurveFitParams = field(default_factory=CurveFitParams)
+    # --- failed frames (v3.2): keep the last line only where it was supported, and shrink it ---
+    fail_shrink: float = 0.25  # each failed frame cuts this fraction of the held range from its top (far end)
+    fail_min_span: float = 0.1  # ... down to this fraction of the image height, near the car
 
 
 class BasicLaneDetector:
@@ -65,6 +70,7 @@ class BasicLaneDetector:
         self._lane_width: Optional[np.ndarray] = None  # per scan row, work pixels
         self._prev_fit: Optional[np.ndarray] = None  # work-resolution coefficients
         self._prev_center: Optional[np.ndarray] = None  # smoothed center per scan row
+        self._prev_range: Optional[tuple[float, float]] = None  # (top, bottom) rows, work px, where the fit is supported
         self._confidence = 0.0
 
     # ---------- surface model ----------
@@ -147,18 +153,23 @@ class BasicLaneDetector:
         cv2.drawContours(filled, contours, -1, 255, thickness=cv2.FILLED)
         return filled[:h]
 
-    # ---------- curve fit (v0.1) ----------
-    def _fit_center(self, ys: np.ndarray, xs: np.ndarray, weights: np.ndarray) -> np.ndarray:
-        """Straight line by default; a curve only when the points clearly bend."""
-        line = np.polyfit(ys, xs, 1, w=weights)
-        fit = np.concatenate([[0.0], line])
-        if len(ys) >= 6:
-            curve = np.polyfit(ys, xs, 2, w=weights)
-            err_line = np.sum(weights * (np.polyval(line, ys) - xs) ** 2)
-            err_curve = np.sum(weights * (np.polyval(curve, ys) - xs) ** 2)
-            if err_curve < self.p.bend_evidence * err_line:
-                fit = curve
-        return fit
+    # ---------- curve fit (v3.2: restrained, perception/fitting.py) ----------
+    def _fit_center(self, ys: np.ndarray, xs: np.ndarray, weights: np.ndarray,
+                    width: int) -> tuple[np.ndarray, np.ndarray]:
+        """Straight line by default; a bend-limited curve only when the points clearly bend.
+        Returns (fit, kept points)."""
+        return fit_center_line(ys, xs, weights, width, self.p.fit)
+
+    def _held_range(self, h: int) -> tuple[float, float]:
+        """Range for the old fit on a failed frame: the last supported range, shortened from
+        its far end on every failed frame in a row (the old line is trusted less and less)."""
+        p = self.p
+        if self._prev_range is None:
+            bottom = p.scan_bottom * h
+            return bottom - p.fail_min_span * h, bottom
+        top, bottom = self._prev_range
+        top = min(top + p.fail_shrink * (bottom - top), bottom - p.fail_min_span * h)
+        return max(top, 0.0), bottom
 
     # ---------- outside correction (CombinedDetector) ----------
     def sync_center(self, center_fit: np.ndarray, y_range: tuple[float, float],
@@ -169,8 +180,8 @@ class BasicLaneDetector:
         detect() then starts its row search from this line, and its jump gate and smoothing
         compare against it, so the detector does not stay locked on an old, wrong line.
         Rows outside y_range get NaN: there the search starts from the row below instead.
-        Only the center memory and the fallback fit change; the surface model, the learned
-        lane width and the confidence are left as they are.
+        Only the center memory, the fallback fit and its supported range change; the surface
+        model, the learned lane width and the confidence are left as they are.
         """
         H, W = image_shape[:2]
         p = self.p
@@ -183,6 +194,8 @@ class BasicLaneDetector:
         top, bottom = y_range[0] * k, y_range[1] * k
         self._prev_center = np.where((rows >= top) & (rows <= bottom), xs, np.nan)
         self._prev_fit = work_fit
+        # The range a failed frame may hold, limited to the scan rows.
+        self._prev_range = (max(top, float(rows.min())), min(bottom, float(rows.max())))
 
     # ---------- main ----------
     def detect(self, image: np.ndarray) -> LaneEstimate:
@@ -268,7 +281,7 @@ class BasicLaneDetector:
         if n_valid >= p.min_valid_rows:
             ys, xs = rows[valid].astype(float), center[valid]
             weights = np.where(left_seen[valid] & right_seen[valid], 1.0, 0.5)
-            fit = self._fit_center(ys, xs, weights)
+            fit, kept = self._fit_center(ys, xs, weights, w)
             self._prev_fit = fit
             both_seen = (left_seen & right_seen).sum()
             rejected = int((~np.isnan(raw_center) & np.isnan(center)).sum())
@@ -277,11 +290,15 @@ class BasicLaneDetector:
             ))
             self._prev_center = np.where(valid, center, np.polyval(fit, rows))
             self._update_surface(lab, mask)
-            y_top_work, y_bot_work = float(rows[valid].min()), float(rows[valid].max())
+            # Draw the line only where the kept points support it (no extrapolation).
+            y_top_work, y_bot_work = float(ys[kept].min()), float(ys[kept].max())
+            self._prev_range = (y_top_work, y_bot_work)
         else:
             fit = self._prev_fit
             self._confidence *= p.confidence_decay
-            y_top_work, y_bot_work = float(rows.min()), float(rows.max())
+            # v3.2: not the full scan range any more - the last supported range, shrinking.
+            y_top_work, y_bot_work = self._held_range(h)
+            self._prev_range = (y_top_work, y_bot_work)
 
         # Back to original-frame pixels.
         s = 1.0 / k
