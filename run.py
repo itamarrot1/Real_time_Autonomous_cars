@@ -81,7 +81,8 @@ class CombinedPipeline(BasicPipeline):
         self.w, self.h = width, height
 
     def params(self) -> dict:
-        return {"detector": {"dashes": asdict(self.detector.dashes.p), "fallback": asdict(self.detector.fallback.p)},
+        return {"detector": {"combined": asdict(self.detector.p), "dashes": asdict(self.detector.dashes.p),
+                             "fallback": asdict(self.detector.fallback.p)},
                 "controller": asdict(self.controller.p)}
 
 

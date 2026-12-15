@@ -30,7 +30,7 @@ from racer.types import LaneEstimate
 
 @dataclass
 class BasicDetectorParams:
-    work_width: int = 640  # frames are downscaled to this width for processing
+    work_width: int = 480  # frames are downscaled to this width for processing
     seed_rows: tuple[float, float] = (0.86, 0.99)  # area in front of the car (fractions of height)
     seed_cols: tuple[float, float] = (0.35, 0.65)  # (fractions of width)
     color_tolerance: float = 3.5  # how different a pixel may be and still count as surface
@@ -159,6 +159,30 @@ class BasicLaneDetector:
             if err_curve < self.p.bend_evidence * err_line:
                 fit = curve
         return fit
+
+    # ---------- outside correction (CombinedDetector) ----------
+    def sync_center(self, center_fit: np.ndarray, y_range: tuple[float, float],
+                    image_shape: tuple[int, ...]) -> None:
+        """Adopt a center line found by another detector as this detector's memory.
+
+        center_fit / y_range are in original-frame pixels (as in LaneEstimate). The next
+        detect() then starts its row search from this line, and its jump gate and smoothing
+        compare against it, so the detector does not stay locked on an old, wrong line.
+        Rows outside y_range get NaN: there the search starts from the row below instead.
+        Only the center memory and the fallback fit change; the surface model, the learned
+        lane width and the confidence are left as they are.
+        """
+        H, W = image_shape[:2]
+        p = self.p
+        k = p.work_width / W
+        h = int(round(H * k))
+        rows = np.clip(np.linspace(p.scan_bottom * h, p.scan_top * h, p.n_rows).astype(int), 0, h - 1)
+        a, b, c = center_fit
+        work_fit = np.array([a / k, b, c * k])  # inverse of the conversion at the end of detect()
+        xs = np.polyval(work_fit, rows.astype(float))
+        top, bottom = y_range[0] * k, y_range[1] * k
+        self._prev_center = np.where((rows >= top) & (rows <= bottom), xs, np.nan)
+        self._prev_fit = work_fit
 
     # ---------- main ----------
     def detect(self, image: np.ndarray) -> LaneEstimate:

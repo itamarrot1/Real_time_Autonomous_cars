@@ -38,6 +38,8 @@ class DashParams:
     road_cols: tuple[float, float] = (0.3, 0.7)
     road_tolerance: float = 45.0  # a dash's surroundings may differ from the road by this much (0..255)
     min_gap: float = 0.3  # gap between neighbor dashes, at least this many dash lengths
+    full_confidence_dashes: int = 5  # a chain this long (and well aligned) gets full confidence
+    fit_tolerance: float = 0.25  # curve-to-dash distance, in dash lengths, that halves the fit quality
     max_tilt: float = 65.0  # degrees from vertical: a center dash ahead of the car never lies flat
 
 
@@ -79,7 +81,10 @@ class DashDetector:
     # ---- step 1: marks that stand out from the road around them ----
     def _contrast_mask(self, gray: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         p = self.p
-        bg = cv2.medianBlur(gray, p.background_kernel)
+        # The background is smooth, so compute it at half size (about 4x faster) and scale it back.
+        half = cv2.resize(gray, (gray.shape[1] // 2, gray.shape[0] // 2), interpolation=cv2.INTER_AREA)
+        bg = cv2.medianBlur(half, (p.background_kernel // 2) | 1)
+        bg = cv2.resize(bg, (gray.shape[1], gray.shape[0]), interpolation=cv2.INTER_LINEAR)
         self._bg = bg
         diff = gray.astype(np.float32) - bg.astype(np.float32)
         top = int(gray.shape[0] * p.search_top)
@@ -100,7 +105,11 @@ class DashDetector:
             area = stats[i, cv2.CC_STAT_AREA]
             if area < p.min_area or area > p.max_area_frac * h * w:
                 continue
-            ys, xs = np.nonzero(labels == i)
+            # Look only inside the blob's bounding box (scanning the whole image per blob was slow).
+            x0, y0 = stats[i, cv2.CC_STAT_LEFT], stats[i, cv2.CC_STAT_TOP]
+            bw, bh = stats[i, cv2.CC_STAT_WIDTH], stats[i, cv2.CC_STAT_HEIGHT]
+            ys, xs = np.nonzero(labels[y0:y0 + bh, x0:x0 + bw] == i)
+            ys, xs = ys + y0, xs + x0
             cx, cy = xs.mean(), ys.mean()
             cov = np.cov(np.vstack([xs - cx, ys - cy]))
             evals, evecs = np.linalg.eigh(cov)
@@ -200,7 +209,13 @@ class DashDetector:
         # (the dash continues toward the car), up to the last dash.
         y_top = float(ys.min())
         y_bottom = float(H - 1)
-        conf = min(1.0, 0.3 + 0.2 * len(best))
+        # Confidence: more dashes = more evidence, and the curve must pass close to the dash centers.
+        # 2 dashes -> 0.25 * 0.8 + 0.2 = 0.4 at best; 5+ well-aligned dashes -> 1.0.
+        count = min(1.0, (len(best) - 1) / (p.full_confidence_dashes - 1))
+        rms = float(np.sqrt(np.mean((np.polyval(fit, ys) - xs) ** 2)))
+        dash_len = float(np.mean([b.length for b in best])) * s
+        fit_quality = 1.0 / (1.0 + rms / max(p.fit_tolerance * dash_len, 1e-6))
+        conf = 0.2 + 0.8 * count * fit_quality
         return DashResult(best, fit, (y_top, y_bottom), conf, debug)
 
 
