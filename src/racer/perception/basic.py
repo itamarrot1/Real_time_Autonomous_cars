@@ -1,14 +1,19 @@
-"""v0 lane detector: learns what the road looks like, and finds the drivable area.
+"""Basic lane detector: learns what the road looks like, and finds the drivable area.
 
 No fixed colors (FR-PER-2). The idea, step by step:
   1. Learn the road surface appearance from the area right in front of the car
      (assumption A4: the car starts inside the lane). Updated slowly (FR-CAL-10).
   2. Mark every pixel that looks like the surface.
-  3. Keep the connected surface region that touches the area in front of the car,
+  3. [v0.1] Find thin lines that stand out from their surroundings - bright OR dark,
+     any color (FR-PER-3) - and use them as walls, so the road region cannot leak
+     past a boundary line into a similar-looking area.
+  4. Keep the connected surface region that touches the area in front of the car,
      and fill its holes, so center markings (dashes) become part of the road (FR-PER-6).
-  4. On several scan rows, find where that region ends on the left and on the right.
+  5. On several scan rows, find where that region ends on the left and on the right.
      If one side runs off the image, estimate it from the learned lane width (FR-PER-7).
-  5. The center of each row is the middle; fit a smooth curve and smooth it over time (FR-PER-9).
+  6. The center of each row is the middle. [v0.1] Reject points that jump too far from
+     the previous frame, smooth the points over time, and use a straight line unless
+     the points clearly show a bend (FR-PER-9).
 
 All tunable numbers live in BasicDetectorParams, not inside the code (2.6, constraint 4).
 """
@@ -25,20 +30,30 @@ from racer.types import LaneEstimate
 
 @dataclass
 class BasicDetectorParams:
-    work_width: int = 480  # frames are downscaled to this width for processing
+    work_width: int = 640  # frames are downscaled to this width for processing
     seed_rows: tuple[float, float] = (0.86, 0.99)  # area in front of the car (fractions of height)
     seed_cols: tuple[float, float] = (0.35, 0.65)  # (fractions of width)
     color_tolerance: float = 3.5  # how different a pixel may be and still count as surface
     min_scale: float = 5.0  # lower bound on the per-channel spread (Lab units)
     adapt_rate: float = 0.03  # how fast the surface model follows lighting changes
     blur: int = 5  # pre-blur kernel, reduces noise and texture
+    # --- lines as walls (v0.1) ---
+    line_walls: bool = True
+    line_max_width: float = 0.035  # widest line to detect, as a fraction of image width
+    line_contrast: float = 40.0  # how much brighter/darker than its surroundings (Lab L units, 0..255)
+    line_min_length: float = 0.15  # shorter marks (center dashes, texture) are not walls; fraction of width
+    line_grow: int = 2  # thicken detected lines by this many pixels, to close small gaps
+    # --- scanning ---
     scan_bottom: float = 0.97  # lowest scan row (fraction of height)
     scan_top: float = 0.45  # highest scan row allowed (fraction of height)
     n_rows: int = 18  # number of scan rows
     min_valid_rows: int = 4  # fewer valid rows than this = detection failed
     border_margin: int = 2  # a boundary this close to the image edge counts as "not seen"
     width_rate: float = 0.1  # how fast the learned lane width per row is updated
-    fit_smoothing: float = 0.6  # 0 = no smoothing over time, close to 1 = very smooth
+    # --- stabilization (v0.1) ---
+    jump_gate: float = 0.08  # reject a center point that moved more than this (fraction of width)
+    point_smoothing: float = 0.5  # 0 = no smoothing over time, close to 1 = very smooth
+    bend_evidence: float = 0.6  # use a curve only if it cuts the straight-line error below this ratio
     confidence_decay: float = 0.7  # confidence multiplier on each failed frame
 
 
@@ -49,7 +64,7 @@ class BasicLaneDetector:
         self._scale: Optional[np.ndarray] = None
         self._lane_width: Optional[np.ndarray] = None  # per scan row, work pixels
         self._prev_fit: Optional[np.ndarray] = None  # work-resolution coefficients
-        self._prev_center: Optional[np.ndarray] = None
+        self._prev_center: Optional[np.ndarray] = None  # smoothed center per scan row
         self._confidence = 0.0
 
     # ---------- surface model ----------
@@ -84,9 +99,31 @@ class BasicLaneDetector:
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
         return cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
 
+    # ---------- lines as walls (v0.1) ----------
+    def _line_mask(self, lab: np.ndarray) -> np.ndarray:
+        """Thin structures that are brighter or darker than their surroundings, any color."""
+        p = self.p
+        light = lab[:, :, 0]
+        size = max(3, int(p.line_max_width * lab.shape[1]) | 1)
+        # Rectangular kernel: OpenCV computes it much faster than an ellipse (separable).
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (size, size))
+        bright = cv2.morphologyEx(light, cv2.MORPH_TOPHAT, kernel)  # bright thin lines
+        dark = cv2.morphologyEx(light, cv2.MORPH_BLACKHAT, kernel)  # dark thin lines
+        lines = ((bright > p.line_contrast) | (dark > p.line_contrast)).astype(np.uint8) * 255
+        # Keep only long marks: boundaries are long, dashes and texture are short.
+        n, labels, stats, _ = cv2.connectedComponentsWithStats(lines, connectivity=8)
+        min_len = p.line_min_length * lab.shape[1]
+        long_ = np.zeros(n, bool)
+        long_[1:] = np.maximum(stats[1:, cv2.CC_STAT_WIDTH], stats[1:, cv2.CC_STAT_HEIGHT]) >= min_len
+        lines = long_[labels].astype(np.uint8) * 255
+        if p.line_grow > 0:
+            g = 2 * p.line_grow + 1
+            lines = cv2.dilate(lines, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (g, g)))
+        return lines
+
     # ---------- drivable region ----------
     def _road_region(self, mask: np.ndarray) -> np.ndarray:
-        n, labels = cv2.connectedComponents(mask, connectivity=8)
+        n, labels = cv2.connectedComponents(mask, connectivity=4)
         if n <= 1:
             return np.zeros_like(mask)
         rs, cs = self._seed_slice(*mask.shape)
@@ -110,6 +147,19 @@ class BasicLaneDetector:
         cv2.drawContours(filled, contours, -1, 255, thickness=cv2.FILLED)
         return filled[:h]
 
+    # ---------- curve fit (v0.1) ----------
+    def _fit_center(self, ys: np.ndarray, xs: np.ndarray, weights: np.ndarray) -> np.ndarray:
+        """Straight line by default; a curve only when the points clearly bend."""
+        line = np.polyfit(ys, xs, 1, w=weights)
+        fit = np.concatenate([[0.0], line])
+        if len(ys) >= 6:
+            curve = np.polyfit(ys, xs, 2, w=weights)
+            err_line = np.sum(weights * (np.polyval(line, ys) - xs) ** 2)
+            err_curve = np.sum(weights * (np.polyval(curve, ys) - xs) ** 2)
+            if err_curve < self.p.bend_evidence * err_line:
+                fit = curve
+        return fit
+
     # ---------- main ----------
     def detect(self, image: np.ndarray) -> LaneEstimate:
         p = self.p
@@ -124,7 +174,10 @@ class BasicLaneDetector:
         if self._median is None:
             self._init_surface(lab)
         mask = self._surface_mask(lab)
-        region = self._road_region(mask)
+        road_mask = mask
+        if p.line_walls:
+            road_mask = cv2.bitwise_and(mask, cv2.bitwise_not(self._line_mask(lab)))
+        region = self._road_region(road_mask)
 
         rows = np.linspace(p.scan_bottom * h, p.scan_top * h, p.n_rows).astype(int)
         rows = np.clip(rows, 0, h - 1)
@@ -174,21 +227,30 @@ class BasicLaneDetector:
                 left[i] = xrr - width_i
             x_ref = center[i] if not np.isnan(center[i]) else x_ref
 
+        # --- stabilization (v0.1) ---
+        raw_center = center.copy()
+        if self._prev_center is not None:
+            prev = self._prev_center
+            jumped = np.abs(center - prev) > p.jump_gate * w
+            measured = ~np.isnan(center)
+            # Reject jumpers, unless most points jumped: then the scene really changed.
+            if jumped.sum() < 0.5 * measured.sum():
+                center[jumped] = np.nan
+            both = ~np.isnan(center) & ~np.isnan(prev)
+            center[both] = p.point_smoothing * prev[both] + (1 - p.point_smoothing) * center[both]
+
         valid = ~np.isnan(center)
         n_valid = int(valid.sum())
-        fit = None
         if n_valid >= p.min_valid_rows:
-            deg = 2 if n_valid >= 6 else 1
             ys, xs = rows[valid].astype(float), center[valid]
             weights = np.where(left_seen[valid] & right_seen[valid], 1.0, 0.5)
-            fit = np.polyfit(ys, xs, deg, w=weights)
-            if deg == 1:
-                fit = np.concatenate([[0.0], fit])
-            if self._prev_fit is not None:
-                fit = p.fit_smoothing * self._prev_fit + (1 - p.fit_smoothing) * fit
+            fit = self._fit_center(ys, xs, weights)
             self._prev_fit = fit
-            both = (left_seen & right_seen).sum()
-            self._confidence = min(1.0, n_valid / p.n_rows * 0.7 + both / p.n_rows * 0.3 + 0.1)
+            both_seen = (left_seen & right_seen).sum()
+            rejected = int((~np.isnan(raw_center) & np.isnan(center)).sum())
+            self._confidence = float(np.clip(
+                n_valid / p.n_rows * 0.7 + both_seen / p.n_rows * 0.3 + 0.1 - rejected / p.n_rows * 0.3, 0, 1
+            ))
             self._prev_center = np.where(valid, center, np.polyval(fit, rows))
             self._update_surface(lab, mask)
             y_top_work, y_bot_work = float(rows[valid].min()), float(rows[valid].max())

@@ -1,0 +1,10 @@
+{
+  "name": "sample video 2026110811270800 (blue racing mat, other team's car)",
+  "image_size": [1920, 1080],
+  "ground_points": [[274, 840], [1785, 840], [1464, 720], [568, 720]],
+  "ground_points_note": "near-left, near-right, far-right, far-left; on the white edge lines, on a straight frame (#380). Far-left extrapolated (hidden under the kerb).",
+  "rect_length_lw": 0.4,
+  "rect_length_note": "ESTIMATE: from assuming a center dash is 4x longer than wide. Replace with a measured value when the real track is available.",
+  "max_curvature_lw": 1.5,
+  "max_curvature_note": "ESTIMATE: sharpest turn the car can make = radius of 1/1.5 lane widths. Replace when the real car is available."
+}
