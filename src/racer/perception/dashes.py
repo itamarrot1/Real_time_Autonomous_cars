@@ -31,7 +31,10 @@ class DashParams:
     min_contrast: float = 18.0  # ... and by at least this many brightness levels (0..255)
     min_area: int = 12  # work pixels
     max_area_frac: float = 0.01  # of the work image area
-    min_elongation: float = 1.8  # length / width
+    min_elongation: float = 1.0  # length / width (v3.6: 1.8 -> 1.0 = off: seen from 11 cm high, a near dash looks round)
+    dir_elongation: float = 2.0  # a mark at least this elongated shows its own direction; a rounder one
+    #   follows the chain's direction instead (v3.6)
+    round_start_angle: float = 40.0  # a round first dash: the next one within this angle of straight up
     max_angle_diff: float = 25.0  # degrees: dash direction vs. direction to the next dash
     max_offset: float = 0.6  # next dash may be off the extended line by this many dash lengths
     max_gap: float = 6.0  # next dash at most this many dash lengths away
@@ -57,6 +60,7 @@ class Blob:
     width: float
     angle: float  # direction of the long axis, radians, pointing upward in the image (dy < 0)
     area: int
+    elong: float = 0.0  # length / width
 
     @property
     def dir(self) -> np.ndarray:
@@ -127,17 +131,23 @@ class DashDetector:
             v = evecs[:, 1]
             if v[1] > 0:  # point upward
                 v = -v
-            if np.degrees(np.arccos(min(1.0, -v[1]))) > p.max_tilt:
+            if elong >= p.dir_elongation and np.degrees(np.arccos(min(1.0, -v[1]))) > p.max_tilt:
                 continue  # lies too flat (horizon clutter, crosswalk stripes)
             length = 4 * np.sqrt(evals[1])  # ~ full length of a uniform bar
             width = 4 * np.sqrt(evals[0])
-            out.append(Blob(cx, cy, length, width, float(np.arctan2(v[1], v[0])), int(area)))
+            out.append(Blob(cx, cy, length, width, float(np.arctan2(v[1], v[0])), int(area), elong))
         return out
 
     # ---- step 3: chains of dashes ----
-    def _next(self, cur: Blob, cands: list[Blob]) -> Optional[Blob]:
+    def _next(self, cur: Blob, cands: list[Blob], chain_dir: Optional[np.ndarray] = None) -> Optional[Blob]:
+        """chain_dir: direction from the previous dash to this one (None for the first dash)."""
         p = self.p
         best, best_d = None, None
+        # Direction to search in: the dash's own direction when it is clearly elongated;
+        # otherwise (a round-looking dash) the direction the chain has been going, or straight up.
+        own = cur.elong >= p.dir_elongation
+        cdir = cur.dir if own else (chain_dir if chain_dir is not None else np.array([0.0, -1.0]))
+        max_angle = p.max_angle_diff if own or chain_dir is not None else p.round_start_angle
         for b in cands:
             if b.cy >= cur.cy:
                 continue
@@ -145,21 +155,22 @@ class DashDetector:
             dist = float(np.linalg.norm(step))
             if dist > p.max_gap * cur.length:
                 continue
-            along = float(step @ cur.dir)
-            across = abs(float(step @ np.array([-cur.dir[1], cur.dir[0]])))
+            along = float(step @ cdir)
+            across = abs(float(step @ np.array([-cdir[1], cdir[0]])))
             if along <= 0 or across > p.max_offset * cur.length:
                 continue
             # A dashed line has real gaps between dashes; a solid line or the mat's edge
             # that broke into pieces has almost none.
+            # (Only for clearly elongated marks: round ones look bigger than they are.)
             gap = along - (cur.length + b.length) / 2
-            if gap < p.min_gap * min(cur.length, b.length):
+            if own and b.elong >= p.dir_elongation and gap < p.min_gap * min(cur.length, b.length):
                 continue
             # The next dash must lie in the direction this dash points
             # (crosswalk stripes lie side by side, across their own direction).
-            if np.degrees(np.arccos(min(1.0, along / dist))) > p.max_angle_diff:
+            if np.degrees(np.arccos(min(1.0, along / dist))) > max_angle:
                 continue
-            if _angle_diff(cur.angle, b.angle) > np.radians(p.max_angle_diff):
-                continue
+            if own and b.elong >= p.dir_elongation and _angle_diff(cur.angle, b.angle) > np.radians(p.max_angle_diff):
+                continue  # two clearly elongated dashes must point the same way
             if best_d is None or dist < best_d:
                 best, best_d = b, dist
         return best
@@ -172,7 +183,11 @@ class DashDetector:
                 continue
             chain = [start]
             while True:
-                nxt = self._next(chain[-1], blobs)
+                cd = None
+                if len(chain) >= 2:
+                    v = np.array([chain[-1].cx - chain[-2].cx, chain[-1].cy - chain[-2].cy])
+                    cd = v / max(np.linalg.norm(v), 1e-6)
+                nxt = self._next(chain[-1], blobs, cd)
                 if nxt is None or nxt in chain:
                     break
                 chain.append(nxt)
