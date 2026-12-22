@@ -46,13 +46,13 @@ class PathControllerParams:
     memory_s: float = 2.5  # keep using the last dashes for this long after losing them
     # --- speed ---
     turn_speed: float = 1.2  # units per second, in turns or when unsure
-    straight_speed: float = 2.6  # on straights
+    straight_speed: float = 3.2  # on straights
     # (v3.10 crept at 0.65 near tight bends, hoping to turn tighter. On the track the turning radius
     # stayed the same, 2.6-2.7 units, and it only braked far too early. Removed in v3.11.)
-    turn_length: float = 3.0  # the line is straight for only this far ahead: turn_speed
-    straight_length: float = 5.5  # straight for this far: straight_speed; in between: gradual
+    turn_length: float = 2.5  # the line is straight for only this far ahead: turn_speed
+    straight_length: float = 5.0  # straight for this far: straight_speed; in between: gradual
     straight_tolerance: float = 0.45  # how far from straight ahead the line may be, up to there
-    speed_up_rate: float = 1.5  # units per second, per second; slowing down is immediate
+    speed_up_rate: float = 2.5  # units per second, per second; slowing down is immediate
     min_confidence: float = 0.3
 
 
@@ -147,7 +147,9 @@ class PathController:
         flicker, so a stretch already seen stays known, minus the distance driven since."""
         dense = np.concatenate([np.linspace(a, b, 20) for a, b in zip(path[:-1], path[1:])])
         off = np.flatnonzero(np.abs(dense[:, 0]) > self.p.straight_tolerance)
-        if len(off):  # the line leaves the straight strip here: a bend, or the car is not on the line
+        if len(off) and off[0] == 0:  # even the nearest point is to the side: the car is not on the line
+            self._clear = 0.0
+        elif len(off):  # the line leaves the straight strip here: a bend
             self._clear = float(dense[off[0], 1])
         else:
             self._clear = max(float(dense[:, 1].max()), self._clear - moved)

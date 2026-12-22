@@ -28,6 +28,8 @@ class CruiseParams:
     rest_speed: float = 0.2
     ki: float = 5.0  # % per second, per unit/s of error: the slow correction
     max_correction: float = 25.0  # %
+    push: float = 8.0  # extra % per unit/s when too slow with straight wheels (v3.13): the same throttle
+    # sometimes gives 0.8 and sometimes 3 units/s, and the slow correction alone took seconds to help
     age: float = 0.7  # s: how old the measured speed is (delay + smoothing)
     low: float = 1.0  # limits of the output, %
     high: float = 100.0
@@ -37,6 +39,7 @@ class CruiseControl:
     def __init__(self, params: Optional[CruiseParams] = None):
         self.p = params or CruiseParams()
         self._correction = 0.0
+        self._push = 0.0
         self._time = 0.0
         self._wanted: deque = deque()  # (time, wanted speed)
 
@@ -51,8 +54,9 @@ class CruiseControl:
             error = max(-1.5, min(1.5, self._wanted[0][1] - measured))
             c = self._correction + p.ki * error * dt
             self._correction = max(-p.max_correction, min(p.max_correction, c))
+            self._push = p.push * max(0.0, error - 0.3)
         need = p.zero + p.per_unit * target + p.per_steering * abs(steering)
-        need += self._correction
+        need += self._correction + self._push * max(0.0, 1 - 2 * abs(steering))
         if measured is not None and measured < p.rest_speed:
             need = max(need, p.from_rest)
         return max(p.low, min(p.high, need))
