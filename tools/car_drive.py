@@ -16,6 +16,7 @@ It stops, and continues BY ITSELF when the dashes are seen steadily again, when:
   - no new video frame arrives for 0.5 s, or the program hangs (watchdog in racer/car.py).
 It stops and STAYS stopped until you press G when:
   - you press SPACE, or any key that is not listed below;
+  - the car does not move for 4 s although the motor is on;
   - --seconds of the run have passed.
 NOTE: the detector can be confident and still wrong. Keep a finger on SPACE.
 
@@ -59,6 +60,7 @@ from racer.types import Command  # noqa: E402
 # speed. Measured: 138 does not move our car from standstill, 148 does, 160 is fast (4 units/s).
 THROTTLE_LOW, THROTTLE_HIGH = CENTER + 10, CENTER + 32
 MAX_SPEED = 5.0  # units per second; the keys can never ask for more
+STUCK_S = 4.0  # driving, but the picture does not move for this long: blocked by something
 SPEED_KNOWN_S = 0.6  # a measured speed older than this is not used
 STOP = Command(wheel=50.0, speed=0.0)
 START_AFTER_S = 1.5  # center dashes must be seen this long, without a break, before moving
@@ -114,7 +116,7 @@ def run(src, car, out: Path, seconds: float = 60.0, lost_s: float = 1.5, gain: f
     driving, reason = False, "waiting for the center dashes" if car else "watch only"
     auto = car is not None  # start / continue without a key; SPACE turns it off, G turns it on
     n, frames, t0 = 0, 0, time.perf_counter()
-    good_t = go_t = dash_t = t0
+    good_t = go_t = dash_t = moved_t = t0
     steady_t = None  # since when the lane has been seen without a break
     run_t = None  # start of the current timed run
     watchdog0 = 0
@@ -161,6 +163,8 @@ def run(src, car, out: Path, seconds: float = 60.0, lost_s: float = 1.5, gain: f
             on_dashes = good and detector.last_source == "dashes"
             if on_dashes:
                 dash_t = now
+            if not driving or v is None or v > 0.15:
+                moved_t = now
             if on_dashes or (good and not need_dashes):
                 steady_t = steady_t or now
             else:
@@ -172,6 +176,9 @@ def run(src, car, out: Path, seconds: float = 60.0, lost_s: float = 1.5, gain: f
                     stop("lane lost")
                 elif need_dashes and now - dash_t > NO_DASHES_S:
                     stop("no center dashes: off the track?")
+                elif now - moved_t > STUCK_S:
+                    stop("the car does not move: blocked?")
+                    auto = False
                 elif now - run_t > seconds:
                     stop(f"{seconds:.0f} s finished")
                     auto, run_t = False, None

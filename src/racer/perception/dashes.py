@@ -43,7 +43,8 @@ class DashParams:
     max_length_ratio: float = 3.0  # neighbor dashes have similar lengths, up to this ratio
     spacing: tuple[float, float] = (1.0, 6.0)  # distance between neighbor centers, in dash lengths
     max_turn: float = 45.0  # degrees between one step of the chain and the next
-    max_start_angle: float = 60.0  # degrees: the first dash points roughly forward
+    max_start_angle: float = 60.0  # degrees: the first dash points roughly forward ...
+    sideways_range: float = 4.0  # ... except this near to the car: inside a U-turn the dashes lie sideways
     start_band: float = 0.5  # the first dash must start within this fraction of the width from the middle (0.5 = anywhere)
     road_rows: tuple[float, float] = (0.85, 1.0)  # area in front of the car, used to learn the road brightness
     road_cols: tuple[float, float] = (0.3, 0.7)
@@ -198,15 +199,20 @@ class DashDetector:
         for start in blobs:
             if abs(start.cx - w / 2) > p.start_band * w:
                 continue
-            direction = start.floor_dir if start.elong >= p.dir_elongation else np.array([0.0, 1.0])
-            if direction[1] < np.cos(np.radians(p.max_start_angle)):
+            first = start.floor_dir if start.elong >= p.dir_elongation else np.array([0.0, 1.0])
+            if first[1] >= np.cos(np.radians(p.max_start_angle)):
+                starts = [first]
+            elif np.linalg.norm(start.floor) <= p.sideways_range:
+                starts = [first, -first]  # sideways: the line may go on to either side
+            else:
                 continue
-            chain = [start]
-            while (nxt := self._next(chain, direction, blobs)) is not None:
-                direction = nxt.floor - chain[-1].floor
-                direction = direction / np.linalg.norm(direction)
-                chain.append(nxt)
-            chains.append(chain)
+            for direction in starts:
+                chain = [start]
+                while (nxt := self._next(chain, direction, blobs)) is not None:
+                    direction = nxt.floor - chain[-1].floor
+                    direction = direction / np.linalg.norm(direction)
+                    chain.append(nxt)
+                chains.append(chain)
         return chains
 
     def detect(self, image: np.ndarray) -> DashResult:

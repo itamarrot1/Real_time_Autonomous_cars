@@ -11,7 +11,7 @@ Steps, every frame:
   2. Move the line to the car's predicted position after the delay.
   3. Pure Pursuit: the circle from the car to a point on the line `lookahead` away. Its
      curvature (1 / radius), relative to the car's sharpest one, is Wheel.
-  4. Speed: fast only while the line ahead is long, straight and in front of the car.
+  4. Speed: slow in tight bends (the car turns tighter when slow), fast only while the line ahead is long, straight and in front of the car.
      The cruise control (control/cruise.py) finds the throttle that gives this speed.
 
 When the dashes disappear for a moment (typical inside a sharp turn), the last line is kept
@@ -40,11 +40,16 @@ class PathControllerParams:
     # --- steering ---
     lookahead: float = 3.0  # distance to the aim point, from the predicted position
     gain: float = 1.4  # 1 = exactly the computed circle; higher = steer more
+    max_jump: float = 1.5  # new dashes farther than this from the remembered line are something else
     max_wheel_rate: float = 250.0  # max change of Wheel, % per second (FR-CTL-3)
     memory_s: float = 1.5  # keep using the last dashes for this long after losing them
     # --- speed ---
     turn_speed: float = 1.2  # units per second, in turns or when unsure
     straight_speed: float = 2.2  # on straights
+    # Slower = tighter: at full steering our car's turning radius was about 2.6 units at speed 0.6
+    # and 4-5 units at speed 1.2 (4 runs, 2026-12-22). The U-turns of the track need 2.5-2.9.
+    tight_speed: float = 0.65  # when the line ahead bends sharply, or the steering is at its limit
+    tight_bend: float = 60.0  # degrees
     straight_length: float = 4.75  # the line must be straight for at least this far to drive fast
     straight_tolerance: float = 0.45  # how far from straight ahead the line may be, up to there
     speed_up_rate: float = 1.5  # units per second, per second; slowing down is immediate
@@ -60,6 +65,13 @@ def move_points(pts: np.ndarray, dist: float, curvature: float) -> np.ndarray:
         pos = np.array([1 - np.cos(a), np.sin(a)]) / curvature
     x, y = (pts - pos).T
     return np.stack([x * np.cos(a) - y * np.sin(a), x * np.sin(a) + y * np.cos(a)], 1)
+
+
+def _resample(path: np.ndarray, step: float, length: float) -> np.ndarray:
+    """Points every `step` along the line, up to `length`."""
+    s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
+    at = np.arange(0, min(s[-1], length) + 1e-6, step)
+    return np.stack([np.interp(at, s, path[:, 0]), np.interp(at, s, path[:, 1])], 1)
 
 
 class PathController:
@@ -104,6 +116,21 @@ class PathController:
         return out
 
     # ---- step 3 ----
+    def _bend_ahead(self, path: np.ndarray) -> float:
+        """How many degrees the visible line turns, from its near end to its far end."""
+        pts = _resample(path, 0.3, 7.0)
+        if len(pts) < 8:
+            return 0.0
+        d = np.diff(pts, axis=0)
+        angle = np.unwrap(np.arctan2(d[:, 0], d[:, 1]))
+        return abs(float(np.degrees(angle[-3:].mean() - angle[:3].mean())))
+
+    def _is_new_line(self, seen: np.ndarray) -> bool:
+        """The remembered line and these dashes are far apart: probably not our line (a shoe, the
+        opposite lane). Believed only when the memory is old."""
+        old, new = _resample(self._path, 0.3, 9.0), _resample(seen, 0.3, 4.0)
+        return np.linalg.norm(new[:, None] - old[None], axis=-1).min() > self.p.max_jump
+
     def _aim(self, path: np.ndarray) -> np.ndarray:
         """The point of the line `lookahead` away: the farthest crossing of that circle."""
         L = self.p.lookahead
@@ -134,6 +161,8 @@ class PathController:
         dt = 0.04 if self._t is None else float(np.clip(t - self._t, 0.0, 0.5))
         seen = self._to_floor(lane, width, height) if lane.confidence >= p.min_confidence else None
         fresh = seen is not None and from_dashes
+        if fresh and self._path is not None and 0.2 < t - self._dashes_t <= p.memory_s and self._is_new_line(seen):
+            fresh = False
         if fresh:
             self._update_clear(seen, sum(d for d, _ in self._motion(t - dt, t)))
             self._path, self._dashes_t = seen, t
@@ -153,7 +182,9 @@ class PathController:
             x, y = self._aim(path)
             curvature = 2 * x / max(x * x + y * y, 1e-6)
             wheel = float(np.clip(50 + 50 * p.gain * curvature * p.min_radius, 0, 100))
-            if self._clear >= p.straight_length:
+            if abs(wheel - 50) > 47 or self._bend_ahead(self._path) > p.tight_bend:
+                target = min(p.tight_speed, p.turn_speed)
+            elif self._clear >= p.straight_length:
                 target = p.straight_speed
         step = p.max_wheel_rate * dt
         self._wheel = float(np.clip(wheel, self._wheel - step, self._wheel + step))
