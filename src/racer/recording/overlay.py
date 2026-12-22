@@ -34,6 +34,8 @@ def draw_overlay(
         ys = np.linspace(y_top, y_bot, 40)
         xs = np.polyval(lane.center_fit, ys)
         pts = np.stack([xs, ys], axis=1).astype(np.int32)
+        if lane.path is not None:  # v3.7: the line through the dashes, also in turns
+            pts = lane.path.astype(np.int32)
         cv2.polylines(out, [pts], False, YELLOW, thick * 2, cv2.LINE_AA)
 
     if level == "detailed":

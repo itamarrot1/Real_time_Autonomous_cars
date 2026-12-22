@@ -26,6 +26,8 @@ class SimpleControllerParams:
     bend_gain: float = 3.0  # how strongly bends reduce speed
     min_confidence: float = 0.3  # below this, drive at speed_min
     max_speed_step: float = 5.0  # max change of Speed per frame, in %
+    horizon: float = 0.5  # with a center path (v3.7): image row of the horizon and focal length,
+    focal: float = 0.45  # used to measure the look-ahead distance on the floor (as in DashParams)
 
 
 class SimpleController:
@@ -37,6 +39,21 @@ class SimpleController:
     def lookahead_y(self, height: int) -> float:
         return self.p.lookahead * height
 
+    def _path_offset(self, path: np.ndarray, width: int, height: int) -> float:
+        """Sideways offset of the path point at the look-ahead DISTANCE (not the look-ahead row).
+        In a turn the line runs almost sideways in the image, so a row would hit it at a random place.
+        Straight ahead both are the same point."""
+        p = self.p
+        below = np.maximum(path[:, 1] - p.horizon * height, 1.0)
+        pts = np.stack([(path[:, 0] - p.camera_x * width) / below, p.focal * width / below], 1)  # floor
+        want = p.focal * width / ((p.lookahead - p.horizon) * height)
+        dense = np.concatenate([np.linspace(a, b, 20) for a, b in zip(pts[:-1], pts[1:])])
+        dist = np.linalg.norm(dense, axis=1)
+        far = np.flatnonzero(dist >= want)
+        x, _ = dense[far[0]] if len(far) else dense[-1]
+        d = dist[far[0]] if len(far) else dist[-1]
+        return float(2 * p.focal * x / d)
+
     def step(self, lane: LaneEstimate, width: int, height: int) -> Command:
         p = self.p
         target_wheel, target_speed = 50.0, 0.0
@@ -46,6 +63,8 @@ class SimpleController:
             y_la = float(np.clip(y_la, y_top, y_bot))
             x_la = np.polyval(lane.center_fit, y_la)
             offset = (x_la - p.camera_x * width) / (width / 2)  # -1 (left) .. +1 (right)
+            if lane.path is not None:
+                offset = self._path_offset(lane.path, width, height)
             # Lane direction: how much x changes when going up the image.
             slope = -np.polyval(np.polyder(lane.center_fit), y_la)  # >0 = lane bends right
             steer = p.k_offset * offset + p.k_heading * slope

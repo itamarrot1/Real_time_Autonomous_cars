@@ -19,6 +19,12 @@ class Frame:
     fps: float  # original frame rate of the source
 
 
+def path_x_at_rows(path: np.ndarray, ys: np.ndarray) -> np.ndarray:
+    """x of a line given as points (near to far) at the given image rows; NaN outside it."""
+    order = np.argsort(path[:, 1], kind="stable")
+    return np.interp(ys, path[order, 1], path[order, 0], left=np.nan, right=np.nan)
+
+
 @dataclass
 class LaneEstimate:
     """Lane found in one frame. All x/y values are original-frame pixels."""
@@ -34,6 +40,7 @@ class LaneEstimate:
     confidence: float  # 0..1
     debug_mask: Optional[np.ndarray] = None  # drivable-area mask at work resolution
     row_status: Optional[np.ndarray] = None  # v2: per row 0 skipped, 1 trusted, 2 rejected, 3 beyond
+    path: Optional[np.ndarray] = None  # v3.7: (N,2) center line points, near to far; when set, it is THE yellow line
 
     def center_x_at(self, y: float) -> Optional[float]:
         if self.center_fit is None:
@@ -42,6 +49,8 @@ class LaneEstimate:
 
     def center_x_at_rows(self, ys: np.ndarray) -> np.ndarray:
         """x of the yellow line at the given image rows; NaN where it is not drawn."""
+        if self.path is not None:
+            return path_x_at_rows(self.path, ys)
         if self.center_fit is None:
             return np.full(len(ys), np.nan)
         xs = np.polyval(self.center_fit, ys)

@@ -11,7 +11,7 @@ Protocol (from github.com/naomital/my-car-control, same family of WiFi FPV cars)
     (UDP), and the car probably stops by itself when packets stop coming.
 
 Mapping from our commands (racer.types.Command) to the bytes:
-  - Wheel 0..100 (50 = straight)  ->  steering 64..192 (128 = straight).
+  - Wheel 0..100 (50 = straight)  ->  steer_center -/+ steer_span (measured on our car).
   - Speed 0 -> throttle 128 (stop). Speed 1..100 -> throttle from `throttle_start`
     (the smallest value that makes the car move) up to `throttle_max`.
   Directions and limits are NOT known for our car yet: check them with tools/car_static.py
@@ -42,9 +42,10 @@ class CarParams:
     ip: str = "172.16.11.1"
     port: int = 23458
     # --- steering (to calibrate with tools/car_static.py) ---
-    steer_min: int = 0x40  # byte value at full lock to one side (64)
-    steer_max: int = 0xC0  # byte value at full lock to the other side (192)
-    steer_trim: int = 0  # added to the steering byte, so Wheel 50 drives really straight
+    # Measured on the track, 2026-12-22 (turn seen in the video vs. the command 0.5 s earlier):
+    # the car goes straight at byte 108, not 128, so the range is centered there.
+    steer_center: int = 108  # byte for Wheel 50
+    steer_span: int = 84  # Wheel 0 / 100 = center -/+ this: 24 / 192
     invert_steering: bool = False  # True if Wheel < 50 turns the car RIGHT
     # --- throttle (to calibrate) ---
     throttle_start: int = 0x84  # smallest value above 128 that makes the car move forward (guess)
@@ -87,8 +88,7 @@ class CarLink:
         w = max(0.0, min(100.0, wheel))
         if p.invert_steering:
             w = 100.0 - w
-        half = (p.steer_max - p.steer_min) / 2.0
-        return int(round(CENTER + p.steer_trim + (w - 50.0) / 50.0 * half))
+        return int(round(p.steer_center + (w - 50.0) / 50.0 * p.steer_span))
 
     def throttle_byte(self, speed: float) -> int:
         p = self.p

@@ -84,7 +84,7 @@ def main() -> int:
                 image = np.full((360, 640, 3), 40, np.uint8)  # no video: a gray panel
             view = image.copy()
             s_byte, t_byte = car.current
-            lines = [f"Wheel {wheel:.0f}  -> steering byte {s_byte}  (trim {params.steer_trim:+d})",
+            lines = [f"Wheel {wheel:.0f}  -> steering byte {s_byte}  (straight = {params.steer_center})",
                      f"throttle byte {t_byte}  ({t_byte - CENTER:+d} from stop)",
                      f"packets sent {car.packets_sent}  watchdog stops {car.watchdog_stops}  last key {last_key!r}",
                      "A/D wheel  C center  [/] trim  W/S throttle  SPACE stop  M mark  K freeze  Q quit"]
@@ -104,9 +104,9 @@ def main() -> int:
             elif key == "c":
                 wheel = 50.0
             elif key == "[":
-                params.steer_trim -= 1
+                params.steer_center -= 1
             elif key == "]":
-                params.steer_trim += 1
+                params.steer_center += 1
             elif key == "w":
                 throttle = min(CENTER + MAX_THROTTLE_STEP, throttle + 1)
             elif key == "s":
@@ -132,7 +132,7 @@ def main() -> int:
         cv2.destroyAllWindows()
 
     result = {
-        "steer_trim": params.steer_trim,
+        "steer_center": params.steer_center,
         "throttle_marks": marks,
         "suggested_throttle_start": min((m for m in marks if m > CENTER), default=None),
         "events": events,

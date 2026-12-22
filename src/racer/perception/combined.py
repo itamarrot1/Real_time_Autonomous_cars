@@ -69,6 +69,10 @@ class CombinedDetector:
         if a is None or b is None:
             return None
         H, W = shape[:2]
+        if a.path is not None and b.path is not None:
+            # v3.7: distance between the two lines in any direction (in a turn a line runs almost
+            # sideways and crosses only a few rows). The shorter line decides, so a longer view is no jump.
+            return min(_path_distance(a.path, b.path), _path_distance(b.path, a.path)) / W
         ys = np.linspace(self.p.check_rows[0] * H, self.p.check_rows[1] * H, 12)
         dx = a.center_x_at_rows(ys) - b.center_x_at_rows(ys)
         both = ~np.isnan(dx)
@@ -110,7 +114,7 @@ class CombinedDetector:
                     out, self.last_source = fb, "fallback"
                 else:  # hold the last dash line for a few frames
                     held = self._prev_out
-                    out = replace(fb, center_fit=held.center_fit, fit_y_range=held.fit_y_range,
+                    out = replace(fb, center_fit=held.center_fit, fit_y_range=held.fit_y_range, path=held.path,
                                   confidence=held.confidence * p.hold_decay)
                     self.last_source = "dashes-hold"
         elif plausible and stable:
@@ -119,11 +123,19 @@ class CombinedDetector:
         else:
             out, self.last_source = fb, "fallback"
 
-        if self.last_source == "dashes" and p.sync_fallback:
+        if self.last_source == "dashes" and p.sync_fallback and cand.fit_ok:
             self.fallback.sync_center(out.center_fit, out.fit_y_range, shape)
         self._prev_out = out
         return out
 
     @staticmethod
     def _dash_lane(fb: LaneEstimate, d: DashResult) -> LaneEstimate:
-        return replace(fb, center_fit=d.fit, fit_y_range=d.y_range, confidence=d.confidence)
+        return replace(fb, center_fit=d.fit, fit_y_range=d.y_range, confidence=d.confidence, path=d.path)
+
+
+def _path_distance(a: np.ndarray, b: np.ndarray) -> float:
+    """Mean distance from line a to the nearest point of line b (both (N,2) points), in pixels."""
+    pa = np.concatenate([np.linspace(p, q, 5) for p, q in zip(a[:-1], a[1:])])
+    p0, d = b[:-1], np.diff(b, axis=0)
+    t = np.clip(((pa[:, None] - p0) * d).sum(-1) / np.maximum((d * d).sum(-1), 1e-9), 0, 1)
+    return float(np.linalg.norm(pa[:, None] - (p0 + t[..., None] * d), axis=-1).min(axis=1).mean())
