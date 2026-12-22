@@ -1,22 +1,34 @@
-"""Cruise control (v3.9): holds a wanted driving speed, using the speed measured from the video.
+"""Cruise control: holds a wanted driving speed, using the speed measured from the video.
 
-A fixed throttle does not give a fixed speed: on 2026-12-22 throttle byte 148 drove our car
-at anything from 0.7 to 3.2 units per second (slow at full steering, fast when straight).
-So: too slow -> a bit more throttle, too fast -> a bit less (a PI controller).
+A fixed throttle does not give a fixed speed (full steering slows the car a lot, and the battery
+matters too). So (v3.12):
+  1. Compute the throttle this speed needs, from how our car was measured to respond
+     (4 runs, 2026-12-22). Throttle byte -> speed, driving straight: 143 -> 0.9, 145 -> 1.7,
+     147 -> 2.6, 152 -> 3.1. At full steering: 145 -> 0.9, 149 -> 1.2, 152 -> 1.6.
+  2. Correct it slowly with the measured speed, for what the formula does not know (battery, mat).
+The measured speed is about 0.7 s old, so it is compared with the speed we wanted THEN. v3.9-v3.11
+compared it with the speed wanted now, and swung between 0.6 and 4 units/s: hard braking, even on
+straights.
 Speed unit: camera heights per second (perception/motion.py). Output: Speed in %.
 """
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 from typing import Optional
 
 
 @dataclass
 class CruiseParams:
-    start: float = 45.0  # Speed % when starting to drive (moves the car from standstill)
-    kp: float = 18.0  # % per unit/s of speed error: immediate reaction
-    ki: float = 14.0  # % per second, per unit/s of error: finds the throttle this moment needs
-    base_low: float = 18.0  # the slow part never goes below this, so the car does not stall after braking
+    # Speed % -> throttle byte is 138 + 0.22 * % (tools/car_drive.py), so in %:
+    zero: float = 13.6  # Speed % at which the car would just stand still
+    per_unit: float = 10.8  # % for every unit/s of speed
+    per_steering: float = 23.0  # extra % at full steering
+    from_rest: float = 45.0  # at least this % while the car stands: it needs a push to start moving
+    rest_speed: float = 0.2
+    ki: float = 5.0  # % per second, per unit/s of error: the slow correction
+    max_correction: float = 25.0  # %
+    age: float = 0.7  # s: how old the measured speed is (delay + smoothing)
     low: float = 1.0  # limits of the output, %
     high: float = 100.0
 
@@ -24,13 +36,23 @@ class CruiseParams:
 class CruiseControl:
     def __init__(self, params: Optional[CruiseParams] = None):
         self.p = params or CruiseParams()
-        self._base = self.p.start
+        self._correction = 0.0
+        self._time = 0.0
+        self._wanted: deque = deque()  # (time, wanted speed)
 
-    def step(self, target: float, measured: Optional[float], dt: float) -> float:
-        """measured=None: the speed is not known now; then never more than the starting throttle."""
+    def step(self, target: float, measured: Optional[float], dt: float, steering: float = 0.0) -> float:
+        """steering: 0 = straight .. 1 = full. measured=None: the speed is not known now."""
         p = self.p
-        if measured is None:
-            return min(self._base, p.start)
-        error = max(-2.0, min(1.0, target - measured))
-        self._base = max(p.base_low, min(p.high, self._base + p.ki * error * dt))
-        return max(p.low, min(p.high, self._base + p.kp * error))
+        self._time += dt
+        self._wanted.append((self._time, target))
+        while len(self._wanted) > 1 and self._wanted[1][0] <= self._time - p.age:
+            self._wanted.popleft()
+        if measured is not None and self._time > p.age:
+            error = max(-1.5, min(1.5, self._wanted[0][1] - measured))
+            c = self._correction + p.ki * error * dt
+            self._correction = max(-p.max_correction, min(p.max_correction, c))
+        need = p.zero + p.per_unit * target + p.per_steering * abs(steering)
+        need += self._correction
+        if measured is not None and measured < p.rest_speed:
+            need = max(need, p.from_rest)
+        return max(p.low, min(p.high, need))

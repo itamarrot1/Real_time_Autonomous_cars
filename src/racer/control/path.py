@@ -11,7 +11,7 @@ Steps, every frame:
   2. Move the line to the car's predicted position after the delay.
   3. Pure Pursuit: the circle from the car to a point on the line `lookahead` away. Its
      curvature (1 / radius), relative to the car's sharpest one, is Wheel.
-  4. Speed: fast only while the line ahead is long, straight and in front of the car.
+  4. Speed: the longer the straight stretch of line ahead of the car, the faster.
      The cruise control (control/cruise.py) finds the throttle that gives this speed.
 
 When the dashes disappear for a moment (typical inside a sharp turn), the last line is kept
@@ -46,10 +46,11 @@ class PathControllerParams:
     memory_s: float = 2.5  # keep using the last dashes for this long after losing them
     # --- speed ---
     turn_speed: float = 1.2  # units per second, in turns or when unsure
-    straight_speed: float = 2.2  # on straights
+    straight_speed: float = 2.6  # on straights
     # (v3.10 crept at 0.65 near tight bends, hoping to turn tighter. On the track the turning radius
     # stayed the same, 2.6-2.7 units, and it only braked far too early. Removed in v3.11.)
-    straight_length: float = 4.75  # the line must be straight for at least this far to drive fast
+    turn_length: float = 3.0  # the line is straight for only this far ahead: turn_speed
+    straight_length: float = 5.5  # straight for this far: straight_speed; in between: gradual
     straight_tolerance: float = 0.45  # how far from straight ahead the line may be, up to there
     speed_up_rate: float = 1.5  # units per second, per second; slowing down is immediate
     min_confidence: float = 0.3
@@ -182,13 +183,13 @@ class PathController:
             x, y = self._aim(path)
             curvature = 2 * x / max(x * x + y * y, 1e-6)
             wheel = float(np.clip(50 + 50 * p.gain * curvature * p.min_radius, 0, 100))
-            if self._clear >= p.straight_length:
-                target = p.straight_speed
+            part = (self._clear - p.turn_length) / (p.straight_length - p.turn_length)
+            target += (p.straight_speed - p.turn_speed) * float(np.clip(part, 0, 1))
         step = p.max_wheel_rate * dt
         self._wheel = float(np.clip(wheel, self._wheel - step, self._wheel + step))
         self.target = min(target, self.target + p.speed_up_rate * dt)
         self._remember(t)
-        return Command(wheel=self._wheel, speed=self._cruise.step(self.target, measured, dt))
+        return Command(wheel=self._wheel, speed=self._cruise.step(self.target, measured, dt, abs(self._wheel - 50) / 50))
 
     def _remember(self, t: float) -> None:
         p = self.p
