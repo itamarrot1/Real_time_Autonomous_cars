@@ -60,6 +60,7 @@ from racer.types import Command  # noqa: E402
 # speed. Measured: 138 does not move our car from standstill, 148 does, 160 is fast (4 units/s).
 THROTTLE_LOW, THROTTLE_HIGH = CENTER + 10, CENTER + 32
 MAX_SPEED = 5.0  # units per second; the keys can never ask for more
+LOST_IN_TURN_S = 1.0  # extra patience at full steering: in a U-turn the line leaves the picture for a while
 STUCK_S = 4.0  # driving, but the picture does not move for this long: blocked by something
 SPEED_KNOWN_S = 0.6  # a measured speed older than this is not used
 STOP = Command(wheel=50.0, speed=0.0)
@@ -172,7 +173,7 @@ def run(src, car, out: Path, seconds: float = 60.0, lost_s: float = 1.5, gain: f
             if driving:
                 if car.watchdog_stops > watchdog0:
                     stop("the program was too slow (watchdog)")
-                elif now - good_t > lost_s:
+                elif now - good_t > lost_s + (LOST_IN_TURN_S if abs(cmd.wheel - 50) > 40 else 0):
                     stop("lane lost")
                 elif need_dashes and now - dash_t > NO_DASHES_S:
                     stop("no center dashes: off the track?")
