@@ -6,8 +6,8 @@
 
 | Track | Full lap | Version |
 |---|---|---|
-| Long track, with two U-turns (2026-12-22) | about 43 s | v3.12 |
-| Short track (2026-12-23) | about 29 s | v3.13 |
+| Hard track, with two U-turns (2026-12-23) | about 37 s | v3.13 |
+| Easy track (2026-12-23) | about 28 s | v3.13 |
 
 ---
 
@@ -166,7 +166,7 @@ There is no neural network to train. "Training" here means trying different sett
 Each tool explains itself at the top of its file. The test strategy is in [SRS chapter 6](docs/SRS.md#6-verification-and-benchmark).
 
 ## Known Limits
-- **Tight U-turns are the hardest part.** At full steering the car turns only about as sharply as the U-turns on the long track, so it can drift toward the boundary there. It turns more sharply when it drives slowly.
+- **Tight U-turns are the hardest part.** At full steering the car turns only about as sharply as the U-turns on the hard track, so it can drift toward the boundary there. It turns more sharply when it drives slowly.
 - **The same throttle does not always give the same speed**, so the car sometimes surges after a slow turn.
 - **Other cars, shoes and similar objects** on the track are not recognized.
 
@@ -179,7 +179,7 @@ Each tool explains itself at the top of its file. The test strategy is in [SRS c
 | Driving the real car, one lap in under 60 seconds | ✅ Done |
 | SRS | 🚧 Being updated to match the final system |
 | Review of existing simulators | ⏳ To do |
-| Results summary | ⏳ To do |
+| Results summary | 🚧 [First results](docs/results.md) written |
 | Recorded races and class demo | ⏳ To do |
 
 ## Repository Structure
@@ -201,6 +201,7 @@ runs/           Results of your runs (not stored in git)
 
 ## Documents
 - [Software Requirements Specification (SRS)](docs/SRS.md)
+- [Results on the real car](docs/results.md)
 - [Assignment text](docs/assignment.md)
 
 ## Author
