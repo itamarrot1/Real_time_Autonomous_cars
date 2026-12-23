@@ -1,90 +1,210 @@
 # Real-time Autonomous Control of an FPV RC Car
 
-**The Amazing Race (Ex4):** software that drives a mini RC car around a track on its own, using only the video from the car's on-board camera. The goal is as many laps as possible in one minute, without leaving the lane.
+**The Amazing Race (Ex4):** a mini RC car that drives around a track by itself, using only the video from its own camera. An ordinary laptop does all the driving. No GPU and no neural networks.
+
+**Best results on the real car so far**
+
+| Track | Full lap | Version |
+|---|---|---|
+| Long track, with two U-turns (2026-12-22) | about 43 s | v3.12 |
+| Short track (2026-12-23) | about 29 s | v3.13 |
 
 ---
 
 ## The Problem
-An RC car carries a small FPV (first-person-view) camera. Given only that live video feed, the laptop has to close a real-time control loop:
+The car carries a small FPV (first-person-view) camera. From that video alone, the laptop has to decide how to drive, about 20 times per second:
 
 ```
 camera frame  →  where is the lane?  →  where should I drive?  →  steering + throttle  →  car moves  →  next frame
 ```
 
 - **Minimum to pass:** one full lap in under 60 seconds without leaving the lane.
-- **Goal:** maximize the number of laps in 60 seconds.
+- **Goal:** as many laps as possible in 60 seconds.
 - **No human in the loop:** once a run starts, the computer makes every driving decision.
-- **Out of lane** means that **any single wheel** crosses an outer boundary. Crossing a center marking (for example, a dashed middle line) is allowed.
+- **Out of lane** means that any single wheel crosses an outer boundary. Crossing the dashed center line is allowed.
 
 ## Scope
-**In scope:**
-- Lane detection that works on **different tracks, colors and markings**. There are no hard-coded colors; the system learns each track in a short calibration.
-- Two driving modes:
-  - **Center:** follows the middle of the lane.
-  - **Racing:** uses the lane width to take wider, faster turns.
-- An FPV **simulator** that is as close as possible to the real car, and generates random tracks for testing and tuning.
-- An **offline video mode** that draws the lane center and the commands on recorded videos.
-- **Full recording** of every run: original video, overlay video, and a CSV of `time, frame, wheel, speed` at the original frame rate.
-- **Calibration, tuning ("training") and benchmark tools.**
-- A **safety watchdog** that stops the car on camera loss, low confidence, or an emergency-stop key.
+**Included:**
+- Finding the lane center in real time, and drawing it in yellow together with the Wheel and Speed commands.
+- Driving the real car over WiFi.
+- An FPV simulator with random tracks, for testing without the car.
+- Recording of every run: original video, overlay video and a CSV file.
+- Tools for labeling, scoring and benchmarking.
+- Safety stops: lane lost, video lost, car blocked, program frozen, or a key press.
 
-**Out of scope:** driving in reverse, changing lanes, multiple cars or obstacles, and hardware changes to the car. The full scope and the track assumptions are in the [SRS](docs/SRS.md) (sections 1.3 and 2.7).
+**Not included:** driving in reverse, avoiding obstacles or other cars, and changes to the car's hardware.
 
-## Approach
-One driving pipeline is shared by every mode. Only the frame source and the command destination change:
+---
 
-```
- Frame Source ─► Preprocess ─► Perception ─► Planner ─► Controller ─► Command Sink
- (simulator /    (undistort,   (lane         (where in   (Wheel,       (simulator /
-  video file /    bird's-eye    boundaries    the lane    Speed)        real car /
-  live camera)    view)         + center)     to drive)                 log only)
+## Installation
+You need Windows, [Python](https://www.python.org/downloads/) 3.12 and [Git](https://git-scm.com/downloads). The commands below are for PowerShell.
+
+**1. Download the project**
+```powershell
+git clone https://github.com/itamarrot1/Real_time_Autonomous_cars.git
+cd Real_time_Autonomous_cars
 ```
 
-**Command convention:**
-- **Wheel:** 0–100%. 50% = straight, below 50% = left, above 50% = right.
-- **Speed:** 0–100% of maximum forward speed.
+**2. Install what it needs** (NumPy and OpenCV, in a separate environment)
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+```
 
-The architecture is described in detail in [SRS chapter 3](docs/SRS.md#3-system-architecture).
+**3. Check that it works.** This drives a simulated car for 10 seconds; no car or video is needed:
+```powershell
+.venv\Scripts\python tools\sim_drive.py --seed 14 --seconds 10
+```
+The result is a video, `overlay.mp4`, in the "Run folder" printed on the screen.
+
+---
+
+## Running
+
+### 1. The simulator
+```powershell
+.venv\Scripts\python tools\sim_drive.py --seed 14 --seconds 60 --show
+```
+Each `--seed` number is a different track. The results are saved in `runs/sim/`.
+
+### 2. A recorded video
+```powershell
+.venv\Scripts\python run.py --video path\to\video.mp4 --show
+```
+Draws the yellow line and the Wheel/Speed commands on the video, and writes a CSV file. The results are saved in `runs/`. Videos are not stored in this repository, so use your own FPV recording.
+
+### 3. The real car
+**Prepare:**
+1. Turn the car on and connect the computer to **the car's WiFi network**. The computer then has no internet; that is normal.
+2. Put the car on the track, on the dashed center line, facing the driving direction.
+3. Clear the track. The program does not recognize obstacles, other cars or feet.
+
+**Check the video** (sends nothing to the car):
+```powershell
+.venv\Scripts\python tools\car_probe.py
+```
+
+**Watch only:** shows the yellow line and the commands, but does not move the car:
+```powershell
+.venv\Scripts\python tools\car_drive.py
+```
+
+**Drive:** the car starts **by itself** about 1.5 seconds after it sees the center dashes, and stops after 60 seconds:
+```powershell
+.venv\Scripts\python tools\car_drive.py --drive
+```
+
+Keep a finger on **SPACE**: it stops the car at once.
+
+| Key | What it does |
+|---|---|
+| `SPACE` | Stop |
+| `G` | Go again |
+| `W` / `S` | Faster / slower on straights |
+| `E` / `D` | Faster / slower in turns |
+| `]` / `[` | Stronger / weaker steering |
+| `Q` or `Esc` | Stop and quit |
+
+The keys are for stopping and tuning. During a race the car drives without them.
+
+### If something does not work
+
+| Problem | What to try |
+|---|---|
+| The video does not open | Is the car on, and is the computer on the car's WiFi? Look for the camera's address with `tools\car_probe.py --scan` |
+| The car does not start | It must see the dashed center line. On a track without one, add `--no-dashes` |
+| "the car does not move: blocked?" | Free the car, then press `G` |
+| It cuts turns on the inside | Press `[` (weaker steering) |
+| It runs wide in turns | Press `]` (stronger steering), or `D` (slower in turns) |
+| Another car or another track surface | Calibrate again: `tools\car_static.py` (car lifted, wheels in the air), then `tools\car_turn_test.py` |
+
+---
+
+## What You Get After a Run
+Every run on the real car gets its own folder, `runs/car/drive/<date_time>/`:
+
+| File | Content |
+|---|---|
+| `original.mp4` | The video from the car |
+| `overlay.mp4` | The same video with the yellow line and the commands |
+| `commands.csv` | Time, frame, wheel, speed and more, one row for every frame the program processed |
+| `summary.json` | Driving time, reasons for stopping, processing speed |
+
+**Reading the overlay video:**
+- **Yellow line:** the lane center that the program found.
+- **Wheel:** 0% = full left, 50% = straight, 100% = full right.
+- **Speed:** how much throttle is given, 0–100%.
+- **Small text at the bottom:**
+  - `speed` and `wanted`: the real speed, measured from the video, and the speed the program wants. The unit is camera heights per second.
+  - `dashes`, `dashes-hold` or `fallback`: the line comes from the center dashes, from the dashes seen a moment ago, or from the shape of the road.
+  - `gain`: steering strength. `ms`: processing time of the frame.
+
+---
+
+## How It Works
+
+| Step | What happens | Code |
+|---|---|---|
+| **1. See** | Finds the center dashes and connects them into one line. If there are none, estimates the center from the shape of the road. | `src/racer/perception/` |
+| **2. Measure** | Compares each frame with the previous one, to know how fast the car really moves. | `perception/motion.py` |
+| **3. Steer** | Moves the line to where the car *will be* in half a second (the delay of the car and its video), then steers toward a point on it ("pure pursuit"). | `control/path.py` |
+| **4. Control speed** | Fast when the line ahead is straight, slow in turns. Works like a car's cruise control. | `control/cruise.py` |
+| **5. Send** | Sends the commands over WiFi, and stops the car if the program freezes. | `car.py` |
+
+No colors are hard-coded: the program looks for marks that stand out from the road around them, dark on bright or bright on dark.
+
+## Benchmark and Tuning
+There is no neural network to train. "Training" here means trying different settings and measuring which ones drive better.
+
+| Tool | What it does |
+|---|---|
+| `tools/sim_bench.py` | Drives many random simulated tracks and counts clean laps |
+| `tools/label_center.py` | Marks the true lane center by hand on real video frames |
+| `tools/score.py` | Compares the detected line with the hand labels |
+| `tools/sim_compare.py` | Shows simulated frames next to real ones |
+
+Each tool explains itself at the top of its file. The test strategy is in [SRS chapter 6](docs/SRS.md#6-verification-and-benchmark).
+
+## Known Limits
+- **Tight U-turns are the hardest part.** At full steering the car turns only about as sharply as the U-turns on the long track, so it can drift toward the boundary there. It turns more sharply when it drives slowly.
+- **The same throttle does not always give the same speed**, so the car sometimes surges after a slow turn.
+- **Other cars, shoes and similar objects** on the track are not recognized.
 
 ## Project Status
 
-| Phase | Goal | Status |
-|---|---|---|
-| **P0 — Foundations** | README, SRS, technical review of simulators | 🚧 In progress: SRS ✅ (draft 0.9), README ✅, simulator review ⏳ |
-| **P1a — Offline perception** (gate a) | Lane center and Wheel/Speed overlay on recorded FPV videos, in real time | ⏳ Not started |
-| **P1b — Simulation** (gate b) | Simulator close to the real car, plus a closed control loop | ⏳ Not started |
-| **→ Car handover** | Demonstrate P1a and P1b to course staff | ⏳ |
-| **P2 — Real car integration** | Live video and car control; one lap in < 60 s | ⏳ Not started |
-| **P3 — Optimization** | Tuning, racing line, higher speed | ⏳ Not started |
-| **P4 — Race and demo** | Recorded races, in-class demo, results summary | ⏳ Not started |
-
-Legend: ✅ done · 🚧 in progress · ⏳ not started
-
-## Documents
-- [Software Requirements Specification (SRS)](docs/SRS.md): requirements, architecture, test strategy and open issues.
-- Simulator technical review: _coming soon_.
-- Results summary: _coming soon_.
+| Part | Status |
+|---|---|
+| Lane center and Wheel/Speed overlay on videos | ✅ Done |
+| Simulator with closed-loop driving | ✅ Done |
+| Driving the real car, one lap in under 60 seconds | ✅ Done |
+| SRS | 🚧 Being updated to match the final system |
+| Review of existing simulators | ⏳ To do |
+| Results summary | ⏳ To do |
+| Recorded races and class demo | ⏳ To do |
 
 ## Repository Structure
-Folders are created as code is added to them. The planned layout:
-
 ```
-docs/          Documents: SRS, simulator review, results
-src/racer/     The driving software: sources, preprocess, perception, planning,
-               control, sinks, recording, safety, config
-sim/           The simulator (or the adapter to an existing one)
-tools/         Calibration, labeling, benchmark and training tools
-profiles/      Configuration profiles: car/, track/, driving/
-tests/         Automated tests
-data/          Small test data (labeled frames). Videos are not stored in the repository.
-runs/          Output of each run: videos, CSV, logs (not tracked by git)
+run.py          Run on a recorded video
+tools/          Programs to run: real car, simulator, benchmark, labeling
+src/racer/      The driving software
+  perception/     finding the lane, measuring speed
+  control/        steering and speed
+  sim/            the simulator
+  sources/        video from a file or from the car
+  recording/      overlay and CSV
+  car.py          commands to the real car
+docs/           SRS and the assignment text
+data/labels/    Hand-labeled frames for scoring
+profiles/       Camera settings
+runs/           Results of your runs (not stored in git)
 ```
 
-## Getting Started
-_Coming soon._ Installation will take three steps: clone the repository, install the requirements with `pip`, and run a single command. Only a standard laptop is required (no GPU).
+## Documents
+- [Software Requirements Specification (SRS)](docs/SRS.md)
+- [Assignment text](docs/assignment.md)
 
-## Team
-_TBD_
+## Author
+An individual project by [itamarrot1](https://github.com/itamarrot1). The car's WiFi commands are based on [my-car-control](https://github.com/naomital/my-car-control).
 
 ## License
 [MIT](LICENSE)
