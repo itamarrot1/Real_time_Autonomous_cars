@@ -37,22 +37,22 @@ camera frame  →  where is the lane?  →  where should I drive?  →  steering
 ---
 
 ## Installation
-You need Windows, [Python](https://www.python.org/downloads/) 3.12 and [Git](https://git-scm.com/downloads). The commands below are for PowerShell.
+You need Windows, [Python](https://www.python.org/downloads/) 3.12 and [Git](https://git-scm.com/downloads). The commands below are for the Windows Command Prompt: press `Win + R`, type `cmd` and press Enter.
 
 **1. Download the project**
-```powershell
+```cmd
 git clone https://github.com/itamarrot1/Real_time_Autonomous_cars.git
 cd Real_time_Autonomous_cars
 ```
 
 **2. Install what it needs** (NumPy and OpenCV, in a separate environment)
-```powershell
+```cmd
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 ```
 
 **3. Check that it works.** This drives a simulated car for 10 seconds; no car or video is needed:
-```powershell
+```cmd
 .venv\Scripts\python tools\sim_drive.py --seed 14 --seconds 10
 ```
 The result is a video, `overlay.mp4`, in the "Run folder" printed on the screen.
@@ -62,13 +62,13 @@ The result is a video, `overlay.mp4`, in the "Run folder" printed on the screen.
 ## Running
 
 ### 1. The simulator
-```powershell
+```cmd
 .venv\Scripts\python tools\sim_drive.py --seed 14 --seconds 60 --show
 ```
 Each `--seed` number is a different track. The results are saved in `runs/sim/`.
 
 ### 2. A recorded video
-```powershell
+```cmd
 .venv\Scripts\python run.py --video path\to\video.mp4 --show
 ```
 Draws the yellow line and the Wheel/Speed commands on the video, and writes a CSV file. The results are saved in `runs/`. Videos are not stored in this repository, so use your own FPV recording.
@@ -80,17 +80,17 @@ Draws the yellow line and the Wheel/Speed commands on the video, and writes a CS
 3. Clear the track. The program does not recognize obstacles, other cars or feet.
 
 **Check the video** (sends nothing to the car):
-```powershell
+```cmd
 .venv\Scripts\python tools\car_probe.py
 ```
 
 **Watch only:** shows the yellow line and the commands, but does not move the car:
-```powershell
+```cmd
 .venv\Scripts\python tools\car_drive.py
 ```
 
 **Drive:** the car starts **by itself** about 1.5 seconds after it sees the center dashes, and stops after 60 seconds:
-```powershell
+```cmd
 .venv\Scripts\python tools\car_drive.py --drive
 ```
 
