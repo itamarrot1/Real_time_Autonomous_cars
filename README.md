@@ -2,6 +2,10 @@
 
 **The Amazing Race (Ex4):** a mini RC car that drives around a track by itself, using only the video from its own camera. An ordinary laptop does all the driving. No GPU and no neural networks.
 
+![One lap on the easy track: the car's camera with the yellow line, and the track from above](docs/images/easy_track_lap.gif)
+
+*One full lap on the easy track, about 28 seconds, shown at double speed. Top: what the car sees, with the lane center it found in yellow. Bottom: the same moment from above. The second car is parked; near the end of the lap it is moved by hand to another place.*
+
 **Best results on the real car so far**
 
 | Track | Full lap | Version |
