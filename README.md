@@ -13,6 +13,8 @@
 | Hard track, with two U-turns (2026-12-23) | about 37 s | v3.13 |
 | Easy track (2026-12-23) | about 28 s | v3.13 |
 
+**[Recordings of the three runs](https://drive.google.com/drive/folders/1NDDEcNsy8LbJ75Cc569bEwfAK0_7j-tZ)**: original video, overlay video and CSV file. The background was blurred to protect the privacy of people in the room.
+
 ---
 
 ## The Problem

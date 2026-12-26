@@ -39,7 +39,7 @@ Every run folder has `original.mp4`, `overlay.mp4` and **`race.csv`**: `time, fr
 - The videos have 30 frames per second, as the car's stream reports. The program processes about 20 per second, so some video frames repeat the previous picture. The extra column `processed` is 0 for them.
 - Checked for the three runs: the number of rows equals the number of video frames (2200, 2127 and 2282), and the values match the numbers drawn on the overlay in 12 sampled frames.
 - `commands.csv` has more details, one row for every processed frame.
-- The videos are too big for this repository and are kept separately.
+- The videos are too big for this repository. They are [in this folder](https://drive.google.com/drive/folders/1NDDEcNsy8LbJ75Cc569bEwfAK0_7j-tZ), with the background blurred to protect the privacy of people in the room. The unblurred originals are available on request.
 
 ## Other runs of the same day
 
