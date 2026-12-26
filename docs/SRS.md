@@ -3,10 +3,12 @@
 
 | Field | Value |
 |---|---|
-| Document version | 0.9 (complete draft) |
-| Date | 2026-12-08 |
-| Status | All chapters drafted; open issues OI-3, OI-4, OI-6, OI-7 pending |
-| Authors | _TBD_ |
+| Document version | 1.0 |
+| Date | 2026-12-26 (first version: 2026-12-08) |
+| Status | Matches system version v3.13. Open issues: OI-6, OI-7 |
+| Author | itamarrot1 |
+
+> **Chapters 2–6 are the plan; [chapter 8](#8-implementation-status-v313) says what was actually built.** Requirements that were not met are kept and marked there.
 
 ---
 
@@ -16,7 +18,7 @@
 This document specifies the requirements for a software system that autonomously drives a mini RC car around a closed track, using only the video stream from the car's on-board FPV (first-person-view) camera.
 
 It is meant for:
-- **The development team**, as the reference for design, implementation and testing.
+- **The developer**, as the reference for design, implementation and testing.
 - **Course staff**, to check that the system meets the assignment requirements (Ex4).
 - **Future users** (students who are not necessarily from CS) who want to run, calibrate or extend the system.
 
@@ -70,8 +72,8 @@ The minimum for passing is **one full lap in under 60 seconds without leaving th
 
 ### 1.5 References
 1. Ex4 assignment: "The Amazing Race: Real-time Autonomous Control of RC cars" (course document).
-2. Sample FPV videos supplied by the course (assignment video and additional videos folder). _Links TBD._
-3. Car-control "starting point" supplied by the course. _Link TBD._
+2. Sample FPV videos supplied by the course (assignment video and additional videos folder). The links are in the assignment document.
+3. Car-control "starting point" supplied by the course. The same family of cars is described at [github.com/naomital/my-car-control](https://github.com/naomital/my-car-control).
 4. Sample FPV recording from another team's car (`5.mp4`, 60 seconds, 25 fps, 848×478). It is **one illustrative example only**: it shows typical real-world difficulties, but no design decision may be based on this video alone.
 5. IEEE Std 830-1998, *Recommended Practice for Software Requirements Specifications*, used as the structural template for this document.
 
@@ -82,6 +84,7 @@ The minimum for passing is **one full lap in under 60 seconds without leaving th
 - **Chapter 5 (Non-Functional Requirements):** performance, robustness, usability and maintainability.
 - **Chapter 6 (Verification and Benchmark):** acceptance criteria, metrics and test strategy.
 - **Chapter 7 (Open Issues):** questions that are still unresolved.
+- **Chapter 8 (Implementation Status):** what was actually built, what is missing, and the measured results.
 - **Appendix A (Traceability):** maps each assignment item to the requirements that cover it.
 
 ---
@@ -98,9 +101,9 @@ Frame source  ──►  Autonomous driving pipeline  ──►  Command sink
  live FPV camera)
 ```
 
-The pipeline is identical in all cases; only the source and the sink change. The system has two external interfaces whose details are not yet known:
-- **Live video input** from the car's FPV camera (receiver/capture method _TBD_).
-- **Command output** to the car, through the course-supplied "starting point" (_TBD_).
+The pipeline is identical in all cases; only the source and the sink change. The system has two external interfaces, both over the car's own WiFi network:
+- **Live video input:** an RTSP video stream from the car's FPV camera.
+- **Command output:** small UDP packets with steering and throttle, sent 20 times per second.
 
 ### 2.2 Development Phases
 The assignment is staged: the physical car is handed over only after the preliminary requirements are demonstrated. The product is therefore delivered in phases, and each phase ends with a demonstrable exit criterion.
@@ -141,7 +144,7 @@ In a recorded video the next frame does not depend on our commands. Offline mode
 - **Hardware:** a standard laptop. A **CPU only** is required. GPU acceleration is out of scope for the current version.
 - **OS:** Windows (primary). Linux and macOS are supported on a best-effort basis.
 - **Software:** Python 3 with open-source libraries only, installed through a single requirements file.
-- **Network:** not required at runtime, except for whatever link the car itself needs (_TBD_).
+- **Network:** not required at runtime, except for the car's own WiFi network. The laptop has no internet while it is connected to the car.
 
 ### 2.6 Design and Implementation Constraints
 1. **No human in the loop:** once a run starts, all driving decisions are made by the software.
@@ -168,7 +171,7 @@ In a recorded video the next frame does not depend on our commands. Offline mode
 
 **Dependencies:**
 - **D1.** The car is supplied by the course after P1a and P1b are completed.
-- **D2.** The control interface ("starting point") and the live-video method are supplied by the course (_details TBD_).
+- **D2.** The control interface ("starting point") and the live-video method are supplied by the course (resolved: OI-3, OI-4).
 - **D3.** Sample FPV videos are supplied by the course. They are used for development and testing, but each one shows only one track and setup. The system must not be tuned to any single video.
 
 ## 3. System Architecture
@@ -269,7 +272,7 @@ The watchdog is active in **all** closed-loop modes, including simulation, so th
 ### 3.9 Simulator Integration
 - Any simulator connects through an **adapter** that implements the same two interfaces: Frame Source (renders the car's camera view) and Command Sink (applies Wheel/Speed to the simulated car).
 - Therefore the simulator can be replaced without changing the driving code.
-- The choice of simulator is made in the technical review (assignment task 3). The fidelity requirements for the simulator are specified in chapter 4.
+- The choice of simulator is made in the [technical review](simulators.md) (assignment task 3): our own simulator, in Python and OpenCV. The fidelity requirements for the simulator are specified in chapter 4.
 
 ### 3.10 Extension Points
 The architecture is designed so that the following can be added later without changing the existing structure:
@@ -651,13 +654,151 @@ For every race and every real-car test session, the run folder shall contain:
 |---|---|---|---|---|
 | OI-1 | What counts as "getting out of the lane"? Is one wheel crossing an outer boundary already out, or only the whole car? | Sets the safety margin, and how far the racing line may go toward the boundaries. | Course staff | **Resolved:** one wheel out = out of lane (see *Out of lane* in 1.4). |
 | OI-2 | Confirm that the whole road between the outer boundaries is the lane, and that crossing the center marking is allowed. | The current design assumes this (1.4, A1). If it is wrong, sub-lane mode becomes mandatory. | Course staff | **Resolved:** crossing the center marking is allowed, and the racing mode is expected to use it. |
-| OI-3 | How does the laptop send commands to the car (the "starting point")? | Defines the command-sink interface for Live mode. | Course material | Open |
-| OI-4 | How is the live FPV video received on the laptop, and what is its latency? | Defines the frame-source interface, and the latency to model in the simulator. | Team measurement (P2) | Open — to be measured by the team once the car is received. Until then, the simulator uses a configurable latency with a conservative estimate. |
+| OI-3 | How does the laptop send commands to the car (the "starting point")? | Defines the command-sink interface for Live mode. | Course material | **Resolved:** UDP packets over the car's WiFi network (`src/racer/car.py`). |
+| OI-4 | How is the live FPV video received on the laptop, and what is its latency? | Defines the frame-source interface, and the latency to model in the simulator. | Measurement on the car (P2) | **Resolved:** RTSP over the car's WiFi network. The delay from a command to its visible effect is about 0.35 s. v3.13 still assumes 0.5 s. |
 | OI-5 | Links to the assignment video and the additional videos folder. | Needed for P1a and the benchmark set. | Course material | **Partly resolved:** the videos are available, but most of them show tracks similar to the sample. Real-video variety is limited, so track variety must come mainly from the simulator (domain randomization). |
-| OI-6 | Which laptop will be used for the demo and the race? | Performance must be verified on it (NFR-HW-2). | Team | Open — until decided, the reference laptop (NFR-HW-1) applies. |
+| OI-6 | Which laptop will be used for the demo and the race? | Performance must be verified on it (NFR-HW-2). | Developer | Open. All measurements so far are from one laptop (8.3), which has fewer cores than the reference. |
 | OI-7 | How many attempts does each team get in the race, and how is the result counted (best attempt, average)? | Affects the race strategy: how aggressive the profile can be. | Course staff | Open |
 
+## 8. Implementation Status (v3.13)
+
+Chapters 2–6 describe the plan. They were written on 2026-12-08, before the real car arrived. **This chapter says what was actually built**, as of 2026-12-26. No requirement was deleted or made easier; what was not done is marked here.
+
+### 8.1 Assignment Requirements and Our Own Goals
+The plan was more ambitious than the assignment. The two should not be confused:
+
+| Required by the assignment | Status |
+|---|---|
+| Lane center and Wheel/Speed overlay on a video, in real time (2a) | ✅ Built. Keeps up on average, but single frames are sometimes late (8.5) |
+| A simulation, with the control solution demonstrated in it (2b) | ✅ Built |
+| One full lap in under 1 minute without leaving the lane | 🟡 Easy track: a lap in about 28 s; no wheel was seen crossing an outer line, but the margin is very small. Hard track: a lap in about 37 s, but wheels cross the inner line in the U-turns |
+| No human in the loop | ✅ The car starts, drives and stops by itself |
+| Training mechanism and benchmark | 🟡 Benchmark tools for both simulation and real videos. Tuning is done by hand |
+| Recorded races: original video, overlay video and CSV | ✅ Three runs |
+| Class demo | ⏳ To do |
+
+**Our own goals**, beyond the assignment: the racing line, automatic parameter search, 90% clean laps on 50 random tracks, 3 clean attempts out of 3 (AT-3), and automatic tests on every push. Most of them were not reached. Details are in 8.3 and 8.4.
+
+### 8.2 What Was Built
+
+```
+camera (RTSP over WiFi)
+   → LiveSource           newest frame only
+   → CombinedDetector     center dashes first; the shape of the road as a fallback
+   → MotionEstimator      real speed, measured from the video
+   → PathController       steering toward a point on the line, after predicting the delay
+   → CruiseControl        throttle that holds the wanted speed
+   → CarLink              UDP commands, 20 times per second, with a watchdog
+```
+
+Where the design differs from the plan:
+
+| Planned | Built | Why |
+|---|---|---|
+| Lens calibration, and the whole image warped to a bird's-eye view (3.2, 3.4) | Only the points of the detected line are converted to floor positions. The unit is the camera's height, not meters. The lens is not corrected | Simpler and faster. The price: distances come out too short, and the car turns too early ([results](results.md#known-limits-why-the-u-turns-are-not-clean)) |
+| Weighted fusion of several detectors (3.7) | One main detector (dashes) and one fallback, with rules for switching between them | On the labeled frames the dashes were much more precise than any other cue |
+| A separate Planner module (3.2) | Part of `PathController` | Only Center mode exists, so the path is simply the detected line |
+| Three profile files (3.6) | Default values in parameter classes, plus command-line options | One car and one operator. Another car needs changes in the code |
+| Speed as a throttle percentage | A cruise control that measures the real speed | The same throttle gives different speeds |
+| The same pipeline in every mode (2.6) | The same detector everywhere. The real car and the copy of the hard track use `PathController`; the random tracks and recorded videos still use an older, simpler controller | The new controller was built for the real car. Results on the random tracks therefore do **not** test the controller that drives the car |
+
+### 8.3 Status of the Requirements
+
+✅ built · 🟡 partly · ❌ not built or not met · ❔ built, but not checked by a dedicated test
+
+**Functional requirements**
+
+| Area | ✅ | 🟡 | ❌ | Notes |
+|---|---|---|---|---|
+| Frame sources | FR-SRC-1..6 | | | Each source has its own command |
+| Calibration | FR-CAL-10 | FR-CAL-3, -6, -7 | FR-CAL-1, -2, -4, -5, -8, -9 | The road's appearance is learned while driving, so there is no calibration step for a new track, but nothing is saved. Watch mode shows the detected line before driving. The steering and throttle of the car were measured with two tools |
+| Preprocess | | FR-PRE-2, -3 | FR-PRE-1, -4 | See 8.2 |
+| Perception | FR-PER-1, -2, -4, -6, -7, -9 | FR-PER-3, -8, -10, -11 | FR-PER-5, -12 | FR-PER-8: priority rules instead of weights. FR-PER-10: once, the outer line was taken for the center dashes, and the car left the track |
+| Planner | FR-PLN-1, -6, -7 | | FR-PLN-2, -3, -4, -5, -8, -9 | FR-PLN-3: the program steers to the center, but does not check the distance of the wheels from the outer lines. FR-PLN-6: uses how far ahead the line is straight |
+| Controller | FR-CTL-1, -2, -3 | FR-CTL-4 | FR-CTL-5 | Speeding up is limited; slowing down is immediate |
+| Command sinks | FR-OUT-1, -2, -3, -5 | FR-OUT-4 | | FR-OUT-4: the values are in the code, not in a profile |
+| Recording | FR-REC-2, -3, -4, -5, -7, -8 | FR-REC-1, -6, -9, -10 | | FR-REC-1: on the car. For a recorded video, only its path is saved. FR-REC-3: on the car, the file is `race.csv`. FR-REC-9: the version and the main settings. FR-REC-10: the total time, not each stage |
+| Safety | FR-SAF-1, -2, -3, -5 | FR-SAF-4 | FR-SAF-6 | The safety stops exist only in the real-car program |
+| Simulator | FR-SIM-1..4, -6, -7, -9, -12 | FR-SIM-5, -8, -10 | FR-SIM-11 | FR-SIM-5: the seed changes the layout, not the colors. FR-SIM-8: lock-step only. FR-SIM-10: blur and noise, but no lighting changes |
+| Training and benchmark | FR-TRN-4, -5, -6, -7 | FR-TRN-8 | FR-TRN-1, -2, -3, -9, -10 | FR-TRN-8: checked from above in runs 2 and 3 only |
+| User interface | FR-UI-1, -2, -3, -5 | FR-UI-4 | | FR-UI-4: the main settings only |
+
+**Non-functional requirements**
+
+| Requirement | Status | Notes |
+|---|---|---|
+| NFR-HW-1, -3 | ✅ | CPU only. The laptop used is weaker than the reference: Intel i7-7500U, 2 cores |
+| NFR-HW-2 | 🟡 | Measured on the laptop used so far, which has fewer cores than the reference |
+| NFR-PERF-1, -2, -3 | ❌ | See 8.5. The live program skips frames instead of falling behind, and handles about 20 per second |
+| NFR-PERF-4 | ✅ | About 0.35 s |
+| NFR-PERF-5 | 🟡 | Yes in the copy of the hard track (0.20 s delay plus a gradual turn of the wheels). The random tracks use 0.10 s |
+| NFR-PERF-6 | 🟡 | On average yes, but not for every frame |
+| NFR-ROB-1 | ❌ | The 50-track test was not run. The last larger test, with v3.4: a clean first lap on 15 of 20 tracks (75%) |
+| NFR-ROB-2, -3 | ❌ | 95% good frames on one video and 47% on the other. The tool measures errors relative to the image width, not to the lane width |
+| NFR-ROB-4 | ❔ | |
+| NFR-ROB-5 | 🟡 | The last line is kept for a moment when the detection fails |
+| NFR-SAFE-1, -3 | ❔ | Built, but the times were not measured |
+| NFR-SAFE-2, -4 | ✅ | 0.5 s |
+| NFR-USE-1 | 🟡 | Four commands |
+| NFR-USE-2, -4 | ❔ | No calibration step for a new track; the hallway test was not done |
+| NFR-USE-3 | ✅ | |
+| NFR-ENV-1, -4 | 🟡 | Used only with Python 3.12 on Windows |
+| NFR-ENV-2, -3 | ✅ | |
+| NFR-MNT-1, -4 | 🟡 | Organized by module. The values measured for our car are defaults in the code |
+| NFR-MNT-2, -3 | ❌ | No unit tests and no linter |
+| NFR-REP-1 | ✅ | Two runs with the same seed gave identical commands (8 s, one track) |
+| NFR-REP-2 | 🟡 | The main settings are saved, not all of them |
+
+**Verification and acceptance**
+
+| Item | Status | Notes |
+|---|---|---|
+| TD-1 labeled frames | 🟡 | 49 frames from 2 videos, center line only (planned: about 100 from 3) |
+| VER-1, -3, -4, -5 | ❌ | No automatic tests. Results are written by hand in [results.md](results.md) |
+| VER-2 | 🟡 | The benchmark tools exist, but the full set was not run for every version |
+| AT-1 — Gate (a) | 🟡 | Works on 2 videos (planned: 3); NFR-ROB-2 is not met on one of them |
+| AT-2 — Gate (b) | ❌ | Full laps in simulation, but not 3 clean laps in a row on every track |
+| AT-3 — Minimum race | ❌ | All three runs did a lap well under 60 s, but the hard-track lap that was checked was not clean |
+| AT-4 — Race target | ❌ | No clean baseline yet |
+
+How testing was really done: watching the overlay videos, the hand-labeled frames, the simulator, runs on the car after each version, and phone videos from above.
+
+### 8.4 Deferred
+Not built because of limited time with the car, and to keep the system simple. **Several of these were marked Must**, which was too much for one developer:
+
+| Item | Requirements | Was a Must? |
+|---|---|---|
+| Lens calibration with a printed pattern, and ground calibration by clicking | FR-CAL-1, -2, FR-PRE-1 | Yes |
+| Saved track and car profiles | FR-CAL-9, FR-OUT-4 | Yes |
+| Checking that the wheels stay inside the lane | FR-PLN-3 | Yes |
+| Automatic parameter search | FR-TRN-1..3 | Yes |
+| Unit tests and automatic checks on every push | VER-1, NFR-MNT-2 | Yes |
+| Safety stops in the simulator | FR-SAF-6 | Yes |
+| Racing line | FR-PLN-2, -4 | No |
+| Track memory, half-road driving, neural network | FR-PLN-8, -9, FR-PER-12, FR-TRN-10 | No |
+
+**Next, in order of value:** correcting the lens and the camera angle together with slower U-turn entries (the reason for the crossed lines), and then a check of the wheels against the outer lines.
+
+### 8.5 Measured Values
+All on the laptop above. T is 33–40 ms.
+
+| What | Result | Target |
+|---|---|---|
+| Lap time, real car | about 28 s (easy track), about 37 s (hard track) | under 60 s |
+| Processing time, real car (3 runs) | mean 39–43 ms, 99% within 50–76 ms | mean ≤ 0.5·T, 99% within T |
+| Processing time, recorded videos (700 frames of each) | mean 38 and 35 ms, 99% within 71 and 79 ms | the same |
+| Frames processed per second, real car | 19–21 | — |
+| Center line on labeled frames, `5.mp4` | 95% good (20 frames), median error 1.0% of the image width | 90%, by lane width |
+| Center line on labeled frames, `2026110811270800.mp4` | 47% good (17 frames), median error 5.1% of the image width | 90%, by lane width |
+| Delay from command to visible effect | about 0.35 s | measured |
+
+"Good" means an average error of up to 5% of the image width. Labels known to be damaged by an early version of the labeling tool (8 frames) and frames with no visible road are not counted.
+
+---
+
 ## Appendix A — Traceability
+
+> This appendix is the plan: which test **should** check each requirement. What was really checked is in [8.3](#83-status-of-the-requirements).
 
 ### A.1 Assignment → Requirements and Verification
 Every item of the Ex4 assignment, mapped to the requirements that cover it and to how it is verified.

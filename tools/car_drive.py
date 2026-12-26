@@ -26,7 +26,8 @@ Keys (video window or console window, either keyboard layout):
   ] / [  stronger / weaker steering (gain +0.1 / -0.1)        Q / Esc  stop and quit
 
 Output: runs/car/drive/<time>/ with original.mp4, overlay.mp4, commands.csv
-(time, frame, wheel, speed, state, confidence, source, throttle, measured_speed, wanted_speed) and summary.json.
+(time, frame, wheel, speed, state, confidence, source, throttle, measured_speed, wanted_speed) and summary.json,
+plus race.csv: time, frame, wheel, speed for every frame of the videos.
 Speeds are in camera heights per second; the program measures them from the video.
 """
 from __future__ import annotations
@@ -53,6 +54,7 @@ from racer.keys import read_key  # noqa: E402
 from racer.perception.combined import CombinedDetector  # noqa: E402
 from racer.perception.motion import MotionEstimator  # noqa: E402
 from racer.recording.overlay import draw_overlay  # noqa: E402
+from racer.recording.race_csv import write_race_csv  # noqa: E402
 from racer.sources.live import RTSP_URL, LiveSource  # noqa: E402
 from racer.types import Command  # noqa: E402
 
@@ -276,6 +278,10 @@ def main() -> int:
     car = CarLink(CarParams(throttle_start=THROTTLE_LOW, throttle_max=THROTTLE_HIGH)) if args.drive else None
     summary = run(src, car, out, args.seconds, args.lost_s, args.gain, not args.no_dashes, turn, straight)
     print(json.dumps(summary, indent=2))
+    try:
+        write_race_csv(out)
+    except (ValueError, OSError) as e:  # the other files are already saved
+        print(f"race.csv was not written: {e}")
     print(f"Saved: {out}")
     if car:
         print(f"Same settings next time:  --drive --turn {summary['turn_speed']} --straight {summary['straight_speed']} --gain {summary['gain']}")

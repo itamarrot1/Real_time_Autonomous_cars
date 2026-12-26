@@ -127,7 +127,8 @@ Every run on the real car gets its own folder, `runs/car/drive/<date_time>/`:
 |---|---|
 | `original.mp4` | The video from the car |
 | `overlay.mp4` | The same video with the yellow line and the commands |
-| `commands.csv` | Time, frame, wheel, speed and more, one row for every frame the program processed |
+| `race.csv` | Time, frame, wheel and speed, one row for every frame of the videos |
+| `commands.csv` | The same and more details, one row for every frame the program processed |
 | `summary.json` | Driving time, reasons for stopping, processing speed |
 
 **Reading the overlay video:**
@@ -159,14 +160,15 @@ There is no neural network to train. "Training" here means trying different sett
 | Tool | What it does |
 |---|---|
 | `tools/sim_bench.py` | Drives many random simulated tracks and counts clean laps |
+| `tools/sim_real.py` | Drives a simulated copy of the real hard track with the same program that drives the car, and shows from above where it leaves the lane |
 | `tools/label_center.py` | Marks the true lane center by hand on real video frames |
 | `tools/score.py` | Compares the detected line with the hand labels |
 | `tools/sim_compare.py` | Shows simulated frames next to real ones |
 
-Each tool explains itself at the top of its file. The test strategy is in [SRS chapter 6](docs/SRS.md#6-verification-and-benchmark).
+Each tool explains itself at the top of its file. The test strategy is in [SRS chapter 6](docs/SRS.md#6-verification-and-benchmark), and the measured numbers are in [SRS 8.5](docs/SRS.md#85-measured-values).
 
 ## Known Limits
-- **Tight U-turns are the hardest part.** At full steering the car turns only about as sharply as the U-turns on the hard track, so it can drift toward the boundary there. It turns more sharply when it drives slowly.
+- **Tight U-turns are the hardest part.** On the hard track the car turns too early, and its inner wheels cross the inner boundary there. The reasons are in the [results](docs/results.md#known-limits-why-the-u-turns-are-not-clean).
 - **The same throttle does not always give the same speed**, so the car sometimes surges after a slow turn.
 - **Other cars, shoes and similar objects** on the track are not recognized.
 
@@ -176,11 +178,13 @@ Each tool explains itself at the top of its file. The test strategy is in [SRS c
 |---|---|
 | Lane center and Wheel/Speed overlay on videos | ✅ Done |
 | Simulator with closed-loop driving | ✅ Done |
-| Driving the real car, one lap in under 60 seconds | ✅ Done |
-| SRS | 🚧 Being updated to match the final system |
-| Review of existing simulators | ⏳ To do |
-| Results summary | 🚧 [First results](docs/results.md) written |
-| Recorded races and class demo | ⏳ To do |
+| Driving the real car, full laps in under 60 seconds | ✅ Done |
+| Keeping all wheels inside the lane in the U-turns of the hard track | 🚧 In progress |
+| SRS | ✅ [Written](docs/SRS.md), including [what was built and what was not](docs/SRS.md#8-implementation-status-v313) |
+| Review of existing simulators | ✅ [Written](docs/simulators.md) |
+| Results summary | ✅ [Written](docs/results.md) |
+| Recorded races: videos and CSV | ✅ Three runs recorded |
+| Class demo | ⏳ To do |
 
 ## Repository Structure
 ```
@@ -193,8 +197,9 @@ src/racer/      The driving software
   sources/        video from a file or from the car
   recording/      overlay and CSV
   car.py          commands to the real car
-docs/           SRS and the assignment text
+docs/           SRS, results, review of simulators and the assignment text
 data/labels/    Hand-labeled frames for scoring
+data/tracks/    Picture of the real hard track, for the simulator
 profiles/       Camera settings
 runs/           Results of your runs (not stored in git)
 ```
@@ -202,6 +207,7 @@ runs/           Results of your runs (not stored in git)
 ## Documents
 - [Software Requirements Specification (SRS)](docs/SRS.md)
 - [Results on the real car](docs/results.md)
+- [Review of existing simulators](docs/simulators.md)
 - [Assignment text](docs/assignment.md)
 
 ## Author
