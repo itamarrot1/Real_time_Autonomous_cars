@@ -1,0 +1,228 @@
+# Settings for the HARD tracks (white and red): U-turns slower, reflections ignored, weak dashes found.
+# The fast settings for the easy track stay in settings.toml.
+#
+#   Check the file:   .venv\Scripts\python tools\car_drive_settings.py --settings settings_hard.toml --check
+#   Watch only:       .venv\Scripts\python tools\car_drive_settings.py --settings settings_hard.toml
+#   Drive:            .venv\Scripts\python tools\car_drive_settings.py --drive --settings settings_hard.toml
+#
+# --check lists what differs from v3.13. tools\car_drive.py does NOT read this file: it always drives v3.13.
+# Change ONE value at a time, by a small step, and run --check: it lists what differs from v3.13.
+# Distance unit: the camera's height above the floor. Speed: camera heights per second.
+
+# =====================================================================================
+# PART 1 - TUNE HERE. Independent enough to change one by one.
+# =====================================================================================
+
+[speed]
+straight_speed = 3.5       # wanted speed on straights (keys W / S)
+turn_speed = 2.0           # wanted speed in turns, or when not sure (keys E / D)
+turn_length = 4.5          # line straight for only this far ahead: turn_speed. Higher = brakes EARLIER
+straight_length = 6.5      # line straight for this far: straight_speed. In between: gradual
+straight_tolerance = 0.9   # how far to the side the line may go and still count as straight
+speed_up_rate = 2.5        # how fast the wanted speed may grow, per second (slowing down is immediate)
+max_speed = 5.0            # the keys can never ask for more
+
+[curve]                    # EXPERIMENT, not in v3.13: measure the bend of the line itself, not where the car points
+enabled = true             # false = the v3.13 rule (straight_tolerance)
+bend_angle = 18.0          # degrees the line may turn and still count as straight. Lower = more careful
+chord = 1.2                # the line's direction is measured over pieces this long
+median_frames = 3          # median over this many pictures, because far dashes flicker
+steer_free = 40.0          # steering up to this % of full: the speed is not limited
+steer_limit = 70.0         # from this % on: turn_speed. In between: gradual
+exit_speed = 3.0           # slower than this it may speed up earlier, with the next two limits. 0 = off
+exit_free = 60.0
+exit_limit = 100.0
+
+[turn_assist]              # EXPERIMENT, not in v3.13: more throttle when the car crawls in a turn
+push = 35.0                # extra Speed % per unit/s below turn_speed. 0 = off. Too high = jerky in turns
+max_push = 20.0            # limit of it, % (20% = 4 throttle steps)
+fade = 8.0                 # extra Speed % per minute of driving, because the car slows down with time. 0 = off
+
+[u_turn]                   # EXPERIMENT, not in v3.13: slower only in U-turns and just before sharp turns
+enabled = true
+angle = 125.0              # degrees: a turn expected to turn more than this is a U-turn (ordinary turns: 80-120)
+min_turned = 25.0          # ... after the car already turned this much
+see_angle = 80.0           # degrees: the far end of the line points this much to the side: a sharp turn is coming. 0 = off
+see_s = 0.35               # ... as the median over this long
+speed = 1.5                # wanted speed in a U-turn, and before a sharp turn
+lead = 0.3                 # s: throttle for the speed expected this much later, not for the old measured one. 0 = off
+slow = 6.0                 # less Speed % per unit/s faster than that. Higher = slows more, but it may get stuck
+max_slow = 12.0            # limit of it, % (12% = 2-3 throttle steps)
+radius = 2.65              # the car's real turning radius at full steering (measured)
+
+[too_fast]                 # EXPERIMENT, not in v3.13: less throttle when the car is faster than the wanted speed
+cut = 5.0                 # less Speed % per unit/s too fast. Higher = slows harder, but may get jerky. 0 = off
+margin = 0.4               # this much faster is still fine
+max_cut = 15.0             # limit of it, % (15% = 3 throttle steps)
+
+[marks]                    # EXPERIMENT, not in v3.13
+dark_only = true           # ignore marks brighter than the road (lamp reflections). Only for DARK dashes
+
+[steering]
+gain = 1.4                 # steering strength (keys ] / [). Too high = cuts turns or swings; too low = runs wide
+lookahead = 3.0            # distance to the point it steers to. Smaller = follows the line closer, but swings more
+max_wheel_rate = 250.0     # how fast Wheel may change, % per second
+
+[run]
+seconds = 60.0             # length of a run
+need_dashes = true         # false = the track has no dashed center line
+start_after_s = 1.5        # start after seeing the dashes for this long
+lost_s = 1.5               # stop after this long without a lane
+lost_in_turn_s = 1.0       # ... plus this much at full steering
+no_dashes_s = 3.0          # stop after this long without real dashes
+stuck_s = 4.0              # stop if the car does not move for this long
+video_lost_s = 0.5         # stop if no new picture arrives for this long
+
+# =====================================================================================
+# PART 2 - MEASURED ON OUR CAR. Change only after a new measurement (another car, battery
+# or floor). They depend on each other: the cruise values fit throttle_start / throttle_max,
+# and the steering gain fits delay and min_radius.
+# =====================================================================================
+
+[car]
+delay = 0.35               # s from sending a command until the video shows it
+min_radius = 4.0           # turning radius at full steering. Together with gain: Wheel ~ gain * min_radius
+steer_center = 108         # steering byte that drives straight. Change it if the car pulls to one side
+steer_span = 84            # Wheel 0 / 100 = steer_center -/+ this
+invert_steering = false
+throttle_start = 138       # throttle byte at Speed 0+
+throttle_max = 160         # throttle byte at Speed 100 (fast!)
+invert_throttle = false
+send_hz = 20.0             # commands per second
+command_timeout_s = 0.5    # SAFETY: the car is stopped if the program is silent for this long
+
+[cruise]                   # Speed % = zero + per_unit * wanted speed + per_steering * steering + corrections
+zero = 8.0                 # % at which the car just stands still. v3.13: 13.6, but then it drove about twice as fast as asked
+per_unit = 10.8            # % for every unit of speed
+per_steering = 23.0        # extra % at full steering. Lower = slower in tight turns, but it may get stuck
+from_rest = 45.0           # at least this % to start moving
+rest_speed = 0.2           # slower than this counts as standing
+ki = 2.0                   # slow correction from the measured speed. Too high = the speed swings
+max_correction = 8.0       # limit of that correction, %
+push = 20.0                # extra % when too slow on a straight
+age = 0.4                  # s: how old the measured speed is
+low = 1.0                  # limits of Speed, %
+high = 100.0
+
+[memory]                   # what it does when the line disappears
+memory_s = 2.5             # keep following the last dashes for this long
+distrust_s = 1.5           # for this long after good dashes ...
+max_jump = 1.5             # ... dashes that start farther than this from the last line are ignored
+min_confidence = 0.3       # a line less certain than this is not used
+
+[camera]
+horizon = 0.5              # picture row of the horizon (0 = top, 1 = bottom)
+focal = 0.55               # focal length, fraction of the picture width
+
+[motion]
+smooth_s = 0.25            # smoothing of the measured speed
+speed_known_s = 0.6        # a measured speed older than this is not used
+
+# =====================================================================================
+# PART 3 - HOW IT SEES THE LINE. Works well: better not to touch. If the line is not found on
+# a new floor, try min_contrast and contrast_k in [dashes] first (lower = finds weaker marks).
+# =====================================================================================
+
+[dashes]  # finds the dashed center line
+work_width = 480           # frames are downscaled to this width
+search_top = 0.5           # ignore everything above this fraction of the height (sky, walls)
+background_kernel = 31     # size of the "road around the mark" window (work pixels, odd)
+contrast_k = 5.0           # a mark must differ from its surroundings by this many robust std devs
+min_contrast = 40.0        # ... and by at least this many brightness levels (0..255)
+min_area = 12              # work pixels
+max_area_frac = 0.01       # of the work image area
+min_below_horizon = 0.05   # ignore marks closer than this to the horizon (too inaccurate)
+dir_elongation = 2.0       # a mark at least this elongated shows its own direction; a rounder one does not
+max_floor_length = 2.0     # longer than this = a piece of a solid boundary line, not a dash
+max_length_ratio = 3.0     # neighbor dashes have similar lengths, up to this ratio
+spacing = [1.0, 6.0]       # distance between neighbor centers, in dash lengths
+max_turn = 45.0            # degrees between one step of the chain and the next
+max_start_angle = 60.0     # degrees: the first dash points roughly forward ...
+sideways_range = 4.0       # ... except this near to the car: inside a U-turn the dashes lie sideways
+start_band = 0.5           # the first dash must start within this fraction of the width from the middle (0.5 = anywhere)
+road_rows = [0.85, 1.0]    # area in front of the car, used to learn the road brightness
+road_cols = [0.3, 0.7]
+road_tolerance = 45.0      # a dash's surroundings may differ from the road by this much (0..255)
+full_confidence_dashes = 5  # a chain this long (and well aligned) gets full confidence
+fit_tolerance = 0.25       # curve-to-dash distance, in dash lengths, that halves the fit quality
+bend_quality = 0.7         # fit quality used when a parabola cannot follow the dashes (a turn)
+extend_below = 0.15        # the line may continue below the nearest dash by at most this fraction of the height
+max_dash_residual = 0.5    # every used dash center must lie within this many dash lengths of the curve
+
+[dashes.fit]  # the curve through the dashes
+quad_min_points = 4        # fewer points -> always a straight line
+quad_evidence = 0.4        # parabola only if its weighted squared error < this * the line's
+quad_min_rms = 0.01        # ... and the line's RMS error > this fraction of the width (else it is noise)
+max_bend = 0.1             # max deviation of the curve from its chord, as a fraction of the width
+outlier_k = 3.0            # points farther than this many robust std devs from the line are dropped
+outlier_min = 0.01         # ... but never closer than this fraction of the width
+
+[switching]  # when to use the dashes and when the fallback
+max_jump = 0.08            # mean sideways distance allowed between consecutive lines (fraction of width)
+check_rows = [0.6, 0.97]   # image rows compared (fractions of height): the lower part
+min_check_rows = 3         # fewer common rows than this = continuity cannot be verified (counts as not continuous)
+min_dashes = 3             # fewer dashes are trusted only when the line continues a previous one
+enter_frames = 3           # stable plausible dash frames in a row needed to switch to the dashes
+exit_frames = 3            # frames in a row without a usable dash line before switching back to the fallback
+hold_decay = 0.7           # confidence multiplier per frame while holding the last dash line
+sync_fallback = true       # copy the shown dash line into the fallback's memory
+
+[fallback]  # finds the road when no dashes are seen; false switches are old experiments
+work_width = 480           # frames are downscaled to this width for processing
+seed_rows = [0.86, 0.99]   # area in front of the car (fractions of height)
+seed_cols = [0.35, 0.65]   # (fractions of width)
+color_tolerance = 3.5      # how different a pixel may be and still count as surface
+min_scale = 5.0            # lower bound on the per-channel spread (Lab units)
+adapt_rate = 0.03          # how fast the surface model follows lighting changes
+blur = 5                   # pre-blur kernel, reduces noise and texture
+line_walls = true
+line_max_width = 0.035     # widest line to detect, as a fraction of image width
+line_contrast = 40.0       # how much brighter/darker than its surroundings (Lab L units, 0..255)
+line_min_length = 0.15     # shorter marks (center dashes, texture) are not walls; fraction of width
+line_grow = 2              # thicken detected lines by this many pixels, to close small gaps
+scan_bottom = 0.97         # lowest scan row (fraction of height)
+scan_top = 0.45            # highest scan row allowed (fraction of height)
+n_rows = 18                # number of scan rows
+min_valid_rows = 4         # fewer valid rows than this = detection failed
+border_margin = 2          # a boundary this close to the image edge counts as "not seen"
+width_rate = 0.1           # how fast the learned lane width per row is updated
+jump_gate = 0.08           # reject a center point that moved more than this (fraction of width)
+point_smoothing = 0.5      # 0 = no smoothing over time, close to 1 = very smooth
+confidence_decay = 0.7     # confidence multiplier on each failed frame
+fail_shrink = 0.25         # each failed frame cuts this fraction of the held range from its top (far end)
+fail_min_span = 0.1        # ... down to this fraction of the image height, near the car
+track_row_below = true     # start each row's search from the row below in THIS frame (follows a bend)
+trust_width_ratio = [0.5, 2.0]  # measured / learned width outside this = row not trusted
+learn_width_ratio = [0.7, 1.4]  # ... and outside this = width not learned from the row
+width_reset_frames = 10    # a row whose width disagrees this many frames in a row re-learns it (no lock-in)
+run_away_cut = false
+max_center_step = 0.35     # center may move sideways between neighbor rows by at most this * lane width
+edge_margin = 0.03         # a center this close to the image edge (fraction of width) ends the trusted range
+road_check = true          # end the line's range where it leaves the drivable region
+off_road_conf = 0.5        # confidence factor when the line leaves the road already at its near end
+min_span_conf = 0.3        # lowest confidence factor for a line shortened by the road check
+walls_stay = false         # hole filling never turns a line wall back into road (a boundary stays a boundary)
+max_hole_area = 1.0        # fill only holes up to this fraction of the image (0.02 = dashes, specks; not bays)
+anchor_prev = false        # pick the road component under last frame's center at the car, not just the biggest
+anchor_min_share = 0.2     # ... if it has at least this share of the biggest one's seed pixels
+near_search = 0.25         # a row whose start point is off-road looks this far (fraction of width) for road
+one_side_weight = 0.5      # fit weight of a center rebuilt from one side (both sides seen = 1.0)
+one_side_inside = false    # a rebuilt center must lie inside that row's road run, else the row is dropped
+max_width_step = 0.05      # one frame may change a learned width by at most this fraction of it
+edge_learn = 0.0           # no learning from a row whose side is this close to the image edge (fraction of width);
+min_width_hits = 3         # a learned width is used for a one-side rebuild only after this many updates
+learn_gate = false         # learn widths only in mostly good frames:
+learn_min_valid = 0.5      # ... at least this share of rows valid
+learn_max_rejected = 0.3   # ... and at most this share of the measured rows rejected by the jump gate
+height_check = false       # a row may not be wider than the (learned) row below it ...
+height_tol = 0.1           # ... by more than this fraction (also required for a lock-in reset)
+rebuild_check = false      # a rebuilt center may differ from the row below ...
+rebuild_max_step = 0.35    # ... by at most this * lane width
+
+[fallback.fit]  # the curve through the middle of the road
+quad_min_points = 6        # fewer points -> always a straight line
+quad_evidence = 0.4        # parabola only if its weighted squared error < this * the line's
+quad_min_rms = 0.01        # ... and the line's RMS error > this fraction of the width (else it is noise)
+max_bend = 0.1             # max deviation of the curve from its chord, as a fraction of the width
+outlier_k = 3.0            # points farther than this many robust std devs from the line are dropped
+outlier_min = 0.01         # ... but never closer than this fraction of the width

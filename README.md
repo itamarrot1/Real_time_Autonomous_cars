@@ -8,12 +8,14 @@
 
 **Best results on the real car so far**
 
-| Track | Full lap | Version |
+| Track | v3.13 (2026-12-23) | New settings (2026-12-28) |
 |---|---|---|
-| Hard track, with two U-turns (2026-12-23) | about 37 s | v3.13 |
-| Easy track (2026-12-23) | about 28 s | v3.13 |
+| Easy track | about 28 s per lap | about 12.6 s per lap, **4 laps in about 51 s** |
+| Hard track, with two U-turns | about 37 s per lap | about 30 s per lap, **2 laps in about 60 s** |
 
-**[Recordings of the three runs](https://drive.google.com/drive/folders/1NDDEcNsy8LbJ75Cc569bEwfAK0_7j-tZ)**: original video, overlay video and CSV file. The background was blurred to protect the privacy of people in the room.
+The new hard-track run is not clean yet: the car crosses the solid line in one turn of every lap, and comes back by itself. In one attempt it completed 3 laps, but those settings are not reliable and are not included here. Details are in the [results](docs/results.md).
+
+**[Recordings of the three runs of 2026-12-23](https://drive.google.com/drive/folders/1NDDEcNsy8LbJ75Cc569bEwfAK0_7j-tZ)**: original video, overlay video and CSV file. The background was blurred to protect the privacy of people in the room.
 
 ---
 
@@ -99,6 +101,18 @@ Draws the yellow line and the Wheel/Speed commands on the video, and writes a CS
 ```cmd
 .venv\Scripts\python tools\car_drive.py --drive
 ```
+
+**Drive with the newer, faster settings** (experimental, see the [results](docs/results.md)). A window asks for the track and the speed:
+```cmd
+.venv\Scripts\python tools\car_drive_settings.py --drive
+```
+
+| Track | Choice in the window | Speed | Settings file |
+|---|---|---|---|
+| Easy | Easy track, weak light | 90% | `settings_dim.toml` |
+| Hard | Hard track | 95% | `settings_hard.toml` |
+
+`settings.toml` is the file for the easy track in good light. `car_drive.py` does not read these files.
 
 Keep a finger on **SPACE**: it stops the car at once.
 
