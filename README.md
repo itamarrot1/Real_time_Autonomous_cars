@@ -15,7 +15,7 @@
 
 The new hard-track run is not clean yet: the car crosses the solid line in one turn of every lap, and comes back by itself. In one attempt it completed 3 laps, but those settings are not reliable and are not included here. Details are in the [results](docs/results.md).
 
-**[Recordings of the three runs of 2026-12-23](https://drive.google.com/drive/folders/1NDDEcNsy8LbJ75Cc569bEwfAK0_7j-tZ)**: original video, overlay video and CSV file. The background was blurred to protect the privacy of people in the room.
+**[Recordings of five runs](https://drive.google.com/drive/folders/1NDDEcNsy8LbJ75Cc569bEwfAK0_7j-tZ)**: three with v3.13 (2026-12-23) and two with the new settings (2026-12-28: 4 laps of the easy track and 2 laps of the hard track, both also filmed from above). Each has the original video, the overlay video and a CSV file. The background was blurred to protect the privacy of people in the room.
 
 ---
 
@@ -217,7 +217,7 @@ Each tool explains itself at the top of its file. The test strategy is in [SRS c
 | SRS | ✅ [Written](docs/SRS.md), including [what was built and what was not](docs/SRS.md#8-implementation-status-v313) |
 | Review of existing simulators | ✅ [Written](docs/simulators.md) |
 | Results summary | ✅ [Written](docs/results.md) |
-| Recorded races: videos and CSV | ✅ Three runs recorded |
+| Recorded races: videos and CSV | ✅ Five runs recorded |
 | Class demo | ⏳ To do |
 
 ## Repository Structure

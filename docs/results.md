@@ -31,6 +31,8 @@ They are not reliable: the next two runs with them failed, after about 13 s and 
   The v3.13 run had a different problem: its right wheels crossed the inner line in the U-turns.
 - **Easy track:** in pictures taken every half second over the four laps, the car was never seen over the outer line. The wheels and the inner line cannot be judged from the car's own camera.
 - The easy run and the 3-lap attempt were not filmed from above, so their wheels were not checked.
+- The easy run in the [recordings](#the-files-of-a-run) is not the fastest one (12:13) but the next one, at 12:18, because it was filmed from above:
+  4 laps in about 54 s, same settings. Its wheels were not checked in close-ups yet.
 - **Not reliable yet on the hard track.** With `settings/settings_hard.toml`, two of
   three runs on this track drove the full 60 seconds: this one and the one before it, at 100% speed (25.8 and 23.5 s per lap, not filmed from above). On the easy track a second run
   with the same settings also completed 4 laps (12.8 to 14.3 s each), but at 100% speed the car left the track.
@@ -77,7 +79,7 @@ Every run folder has `original.mp4`, `overlay.mp4` and **`race.csv`**: `time, fr
 - The videos have 30 frames per second, as the car's stream reports. The program processes about 20 per second, so some video frames repeat the previous picture. The extra column `processed` is 0 for them.
 - Checked for the three runs: the number of rows equals the number of video frames (2200, 2127 and 2282), and the values match the numbers drawn on the overlay in 12 sampled frames.
 - `commands.csv` has more details, one row for every processed frame.
-- The videos are too big for this repository. They are [in this folder](https://drive.google.com/drive/folders/1NDDEcNsy8LbJ75Cc569bEwfAK0_7j-tZ), with the background blurred to protect the privacy of people in the room. The unblurred originals are available on request.
+- The videos are too big for this repository. Five runs are [in this folder](https://drive.google.com/drive/folders/1NDDEcNsy8LbJ75Cc569bEwfAK0_7j-tZ): the three of 2026-12-23, and two of 2026-12-28 (easy 12:18 and hard 14:35), with the background blurred to protect the privacy of people in the room. The unblurred originals are available on request.
 
 ## Other runs of the same day
 
