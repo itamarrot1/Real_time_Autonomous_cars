@@ -44,6 +44,24 @@ camera frame  →  where is the lane?  →  where should I drive?  →  steering
 
 ---
 
+## The Easy Way: No Terminal
+1. Install [Python](https://www.python.org/downloads/) 3.12. In the installer, tick **Add python.exe to PATH**.
+2. Download the project: on GitHub, **Code → Download ZIP**, then extract the ZIP file.
+3. Double-click **`start.bat`**. The first time, it also installs NumPy and OpenCV (needs internet, a minute or two).
+
+The program opens in the browser, with four screens:
+
+| Screen | What you can do |
+|---|---|
+| Simulator | Watch the program drive a simulated car, with a map from above. No car needed |
+| Check a video | Drop in a video from the car's camera and see the yellow line and the commands |
+| Real car | Check the connection, choose the track and the speed, drive, and stop |
+| Recordings | Watch the saved runs, with a graph of the steering and the throttle |
+
+Everything runs on your computer. If Windows shows a warning about `start.bat`, choose **More info → Run anyway**. The commands below do the same things from a terminal.
+
+---
+
 ## Installation
 You need Windows, [Python](https://www.python.org/downloads/) 3.12 and [Git](https://git-scm.com/downloads). The commands below are for the Windows Command Prompt: press `Win + R`, type `cmd` and press Enter.
 
@@ -208,8 +226,10 @@ Each tool explains itself at the top of its file. The test strategy is in [SRS c
 
 ## Repository Structure
 ```
+start.bat       Double-click: opens the program in the browser
 run.py          Run on a recorded video
 tools/          Programs to run: real car, simulator, benchmark, labeling
+  ui.py           the browser interface (ui_worker.py runs the programs, ui_page/ is the page)
 src/racer/      The driving software
   perception/     finding the lane, measuring speed
   control/        steering and speed

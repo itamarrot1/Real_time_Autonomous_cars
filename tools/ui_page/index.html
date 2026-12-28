@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FPV Racer</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23e6a9bc'/><path d='M8 28 20 4' stroke='%23ffe100' stroke-width='6'/></svg>">
+<style>
+/* Colors come from the track itself: grey floor, pink paper, black marker.
+   Yellow is only ever the line the program computed, or the place where you are. */
+:root{
+  --floor:#dfe2e1; --paper:#f8f8f6; --ink:#231a26; --soft:#625b67; --rule:#c6c9c8;
+  --pink:#e6a9bc; --pink-pale:#f6e3e9; --line:#ffe100; --stop:#c41d1b; --good:#1c6b45;
+  --head:Bahnschrift,"DIN Alternate","Segoe UI",sans-serif; --text:"Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--floor);color:var(--ink);font:16px/1.45 var(--text)}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+h2{font:600 21px/1.2 var(--head)}
+.soft{color:var(--soft)} .small{font-size:14px}
+
+/* ---- the header is a piece of road: solid edges, dashes between the stops ---- */
+header{background:var(--pink);border-bottom:3px solid var(--ink);display:flex;align-items:stretch;gap:36px;padding:0 24px}
+h1{font:700 23px/1 var(--head);align-self:center;white-space:nowrap}
+nav{display:flex;flex:1;align-items:stretch;background:repeating-linear-gradient(90deg,var(--ink) 0 22px,transparent 22px 38px) left 0 bottom 9px/100% 3px no-repeat}
+nav button{background:none;border:0;padding:18px 20px 22px;font:600 17px/1 var(--head);cursor:pointer;position:relative}
+nav button::after{content:"";position:absolute;left:0;right:0;bottom:6px;height:9px;background:transparent}
+nav button:disabled{color:#7a5a66;cursor:not-allowed}
+nav button:not(:disabled):hover::after{background:var(--ink)}
+nav button[aria-current=page]::after{background:var(--line);box-shadow:0 0 0 1.5px var(--ink)}
+
+main{display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:20px;padding:20px 24px 28px;max-width:1560px;margin:0 auto}
+.stage{background:var(--ink);border-radius:6px;overflow:hidden;position:relative;aspect-ratio:16/9;display:grid;place-items:center;max-height:max(300px,calc(100vh - 270px));width:100%}
+.stage canvas,.stage svg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.stage svg{object-fit:cover}
+.tag{position:absolute;right:14px;top:14px;background:var(--paper);padding:5px 11px;border-radius:4px;font:600 15px/1.3 var(--head)}
+.tag.moving{background:var(--line)} .tag.off{background:var(--stop);color:#fff}
+
+.dash{display:grid;grid-template-columns:190px 1fr 1fr 1.25fr;gap:0;background:var(--paper);border-radius:6px;margin-top:14px}
+.dash>div{padding:14px 20px;border-left:1px solid var(--rule);min-width:0}
+.dash>div:first-child{border:0}
+.dash .name{font-size:14px;color:var(--soft)}
+.big{font:600 34px/1.15 var(--head);font-variant-numeric:tabular-nums;white-space:nowrap}
+.big small{font-size:17px;font-weight:400;color:var(--soft)}
+.word{font:600 21px/1.25 var(--head);margin-top:5px}
+.bar{height:9px;background:var(--rule);border-radius:2px;margin-top:9px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ink)}
+.wheel svg{width:150px;height:62px;display:block}
+
+aside{display:flex;flex-direction:column;gap:14px;min-width:0}
+.panel{background:var(--paper);border-radius:6px;padding:16px 20px;display:flex;flex-direction:column;gap:12px}
+.inline{display:grid;grid-template-columns:1fr 150px;align-items:center}
+.go{background:var(--ink);color:#fff;border:0;border-radius:5px;padding:15px 18px;font:600 19px/1.2 var(--head);cursor:pointer;width:100%}
+.go:hover{background:#3d3042} .go:disabled{background:#a9a5ab;cursor:not-allowed}
+.plain{background:transparent;border:2px solid var(--ink);border-radius:5px;padding:10px 16px;font:600 16px/1.2 var(--head);cursor:pointer}
+.plain:hover{background:var(--pink-pale)}
+.plain:disabled{border-color:#a9a5ab;color:#77717b;cursor:not-allowed;background:none}
+.stop{background:var(--stop);color:#fff;border:0;border-radius:5px;font:700 40px/1 var(--head);padding:44px 10px;cursor:pointer;width:100%}
+.stop:hover{background:#a51513} .stop.light{font-size:19px;padding:15px}
+.row{display:flex;gap:10px;align-items:center} .row>*{flex:1}
+fieldset{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+legend{font:600 16px/1.3 var(--head);padding:0;margin-bottom:8px}
+.pick{display:grid;grid-template-columns:22px 1fr;gap:2px 8px;padding:8px 12px;border:1.5px solid var(--rule);border-radius:5px;cursor:pointer;align-items:center}
+.pick:hover{border-color:var(--ink)}
+.pick:has(input:checked){border-color:var(--ink);background:var(--pink-pale)}
+.pick:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:2px}
+.pick input{accent-color:var(--ink);width:17px;height:17px;margin:0}
+.pick b{font-weight:600} .pick span{grid-column:2;font-size:14px;color:var(--soft)}
+input[type=number],select{border:1.5px solid var(--soft);border-radius:5px;background:#fff;padding:8px 10px;width:100%}
+input[type=range]{accent-color:var(--ink);width:100%}
+.label{display:flex;justify-content:space-between;font-weight:600}
+.lamp{display:flex;gap:10px;align-items:center;font-weight:600}
+.lamp::before{content:"";width:13px;height:13px;border-radius:50%;background:#a9a5ab;flex:none}
+.lamp.yes::before{background:var(--good)} .lamp.no::before{background:var(--stop)}
+ol{margin:0;padding-left:22px} ol li{margin:4px 0}
+.drop{border:2.5px dashed var(--ink);border-radius:6px;background:var(--pink-pale);padding:28px 18px;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center}
+.drop.over{background:var(--pink)}
+#map{width:100%;height:auto;display:block;border-radius:4px}
+.message{border-left:7px solid var(--good)} .message.bad{border-color:var(--stop)}
+
+/* ---- recordings ---- */
+main.lib{grid-template-columns:350px minmax(0,1fr)}
+.list{background:var(--paper);border-radius:6px;overflow:auto;max-height:calc(100vh - 210px)}
+.list button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--rule);padding:12px 16px;cursor:pointer}
+.list button:hover{background:var(--pink-pale)}
+.list button[aria-current=true]{background:var(--pink-pale);box-shadow:inset 7px 0 var(--line),inset 8.5px 0 var(--ink)}
+.list b{display:block;font-weight:600} .list span{font-size:14px;color:var(--soft)}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.seg button{background:var(--paper);border:1.5px solid transparent;border-radius:5px;padding:7px 12px;cursor:pointer;font-size:15px}
+.seg button:hover{border-color:var(--ink)} .seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.player .stage{max-height:max(300px,calc(100vh - 430px))}
+.controls{background:var(--paper);border-radius:6px;margin-top:14px;padding:14px 18px;display:grid;gap:10px}
+.controls .top{display:flex;gap:14px;align-items:center}
+.controls .plain{min-width:94px}
+#chart{width:100%;height:120px;display:block;cursor:pointer}
+.key{display:flex;gap:20px;font-size:14px;color:var(--soft)} .key i{display:inline-block;width:20px;height:4px;vertical-align:middle;margin-right:6px}
+.files{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:15px}
+a{color:inherit;text-underline-offset:3px}
+dialog{border:0;border-radius:8px;padding:28px;max-width:470px;background:var(--paper);color:var(--ink)}
+dialog::backdrop{background:rgb(35 26 38/.6)}
+dialog h2{font-size:25px;margin-bottom:12px} dialog .row{margin-top:22px}
+#gone{background:var(--stop);color:#fff;padding:12px 24px;font-weight:600}
+@media(max-width:1020px){
+  main,main.lib{grid-template-columns:1fr;padding:14px}
+  header{flex-direction:column;gap:0;padding:12px 14px 0} h1{align-self:flex-start} nav{width:100%;overflow-x:auto} nav button{padding:16px 12px 22px;white-space:nowrap}
+  .dash{grid-template-columns:1fr 1fr} .dash>div:nth-child(3){border-left:0} .stage{max-height:none} .list{max-height:320px}
+  #running:has(.stop:not(.light)){position:fixed;inset:auto 0 0 0;z-index:5;border-top:3px solid var(--ink);border-radius:0;padding:14px}
+}
+</style>
+</head>
+<body>
+<div id="gone" role="alert" hidden>The program is closed. Double-click start.bat to open it again.</div>
+<header>
+  <h1>FPV Racer</h1>
+  <nav aria-label="Screens">
+    <button data-tab="sim">Simulator</button>
+    <button data-tab="video">Check a video</button>
+    <button data-tab="car">Real car</button>
+    <button data-tab="runs">Recordings</button>
+  </nav>
+</header>
+
+<main id="cockpit">
+  <section aria-label="What the car sees">
+    <div class="stage">
+      <svg id="idle" viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <rect width="960" height="540" fill="#cfd3d2"/><rect y="210" width="960" height="330" fill="#a9adac"/>
+        <path d="M-260 540 330 226H700L1290 540Z" fill="#e6a9bc"/>
+        <path d="M-80 540C250 400 400 300 432 232M1040 540C760 400 650 300 598 232" fill="none" stroke="#231a26" stroke-width="13"/>
+        <path d="M480 540C500 420 512 300 515 232" fill="none" stroke="#231a26" stroke-width="15" stroke-dasharray="74 46"/>
+        <path d="M480 540C500 420 512 320 514 262" fill="none" stroke="#ffe100" stroke-width="7"/>
+      </svg>
+      <canvas id="view" width="960" height="540" hidden></canvas>
+      <div class="tag" id="tag" role="status"></div>
+    </div>
+    <div class="dash">
+      <div class="wheel"><div class="name">Steering</div>
+        <svg viewBox="0 0 150 62" aria-hidden="true"><path d="M13 58A64 64 0 0 1 137 58" fill="none" stroke="#c6c9c8" stroke-width="9"/><path d="M75 3v12" stroke="#231a26" stroke-width="2"/><path id="needle" d="M75 62V9" stroke="#231a26" stroke-width="6"/></svg>
+        <span id="wheel" class="small">Straight, 50%</span></div>
+      <div><div class="name">Throttle</div><div class="big"><span id="speed">0</span><small> %</small></div><div class="bar"><i id="speedbar"></i></div></div>
+      <div><div class="name" id="timename">Time</div><div class="big"><span id="time">0.0</span><small> s</small></div><div class="bar"><i id="progress"></i></div></div>
+      <div><div class="name">The yellow line comes from</div><div class="word" id="source">Nothing yet</div><div class="small soft" id="extra"></div></div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="panel message" id="result" role="status" hidden><h2 id="resulttitle"></h2><p id="resulttext"></p><button class="plain" id="openrun">Watch the recording</button></div>
+
+    <div class="panel" id="running" hidden>
+      <h2 id="runtitle"></h2>
+      <button class="stop" id="stop">STOP</button>
+      <p class="small soft" id="stophint"></p>
+      <button class="go" id="again" hidden>Continue driving</button>
+      <button class="plain" id="end" hidden>End this run</button>
+    </div>
+
+    <form class="panel" id="p-sim">
+      <h2>Drive a simulated car</h2>
+      <p class="soft">No car needed. The program sees only the picture on the left, and drives by itself.</p>
+      <fieldset><legend>Track</legend>
+        <label class="pick"><input type="radio" name="track" value="sim" checked><b>Random track</b><span>Every number is a different track</span></label>
+        <div class="row" id="seedrow"><input type="number" id="seed" min="0" max="9999" value="14" aria-label="Track number"><button type="button" class="plain" id="shuffle">Another track</button></div>
+        <label class="pick"><input type="radio" name="track" value="real"><b>Copy of the real hard track</b><span>With two U-turns. Harder: here the car does not always stay in the lane</span></label>
+      </fieldset>
+      <label class="inline"><span class="label">Length of the run</span><select id="seconds"><option value="30">30 seconds</option><option value="60" selected>1 minute</option><option value="120">2 minutes</option></select></label>
+      <button class="go">Start driving</button>
+    </form>
+
+    <div class="panel" id="p-video" hidden>
+      <h2>Check a recorded video</h2>
+      <p class="soft">Choose a video from the car's camera. The program finds the lane center in it, and shows how it would steer.</p>
+      <div class="drop" id="drop"><b>Drop a video here</b><button class="plain" id="choose">Choose a video</button><input type="file" id="file" accept="video/*,.mp4,.avi,.mov,.mkv" hidden></div>
+      <p id="uploading" role="status" hidden></p>
+      <p class="small soft">The video stays on this computer.</p>
+    </div>
+
+    <form class="panel" id="p-car" hidden>
+      <h2>Drive the real car</h2>
+      <p class="lamp" id="lamp" role="status">Looking for the car</p>
+      <ol class="small" id="connect"><li>Turn the car on.</li><li>Connect this computer to the car's WiFi network. There is no internet on it, that is normal.</li></ol>
+      <fieldset><legend>Track</legend>
+        <label class="pick"><input type="radio" name="settings" value="settings_dim.toml" data-speed="90" checked><b>Easy track</b><span>Best result: 4 laps in about 51 s</span></label>
+        <label class="pick"><input type="radio" name="settings" value="settings_hard.toml" data-speed="95"><b>Hard track, two U-turns</b><span>Best filmed result: 2 laps in about 60 s</span></label>
+        <label class="pick"><input type="radio" name="settings" value="settings.toml" data-speed="90"><b>Easy track, bright room only</b><span>Did not work in a darker room</span></label>
+        <label class="pick"><input type="radio" name="settings" value="v3.13"><b>Submitted version, v3.13</b><span>Slower, for both tracks</span></label>
+      </fieldset>
+      <label id="speedrow"><span class="label"><span>Speed</span><output id="percent">90%</output></span><input type="range" id="pct" min="60" max="110" step="5" value="90"><span class="small soft" id="advice"></span></label>
+      <button class="go" id="drive" disabled>Drive</button>
+      <button type="button" class="plain" id="watch" disabled>Only show the line, do not drive</button>
+    </form>
+
+    <div class="panel" id="mapbox" hidden><h2>From above</h2><canvas id="map"></canvas><p class="small soft">Green: inside the lane. Red: a wheel is over a solid line.</p></div>
+  </aside>
+</main>
+
+<main id="library" class="lib" hidden>
+  <section aria-label="List of recordings">
+    <div class="seg" id="filter"></div>
+    <div class="list" id="list"></div>
+  </section>
+  <section class="player" aria-label="Player" id="player" hidden>
+    <div class="stage"><canvas id="film" width="960" height="540"></canvas></div>
+    <div class="controls">
+      <div class="top"><button class="plain" id="play">Play</button><span id="clock" style="font:600 19px var(--head);font-variant-numeric:tabular-nums"></span>
+        <div class="seg" id="which" style="margin:0 0 0 auto"></div></div>
+      <input type="range" id="seek" min="0" max="1" value="0" aria-label="Position in the video">
+      <canvas id="chart" aria-label="Steering and throttle during the run"></canvas>
+      <div class="key"><span><i style="background:var(--ink)"></i>Steering: up is right, down is left</span><span><i style="background:#b4446a"></i>Throttle</span></div>
+      <div class="files"><b id="title"></b><button class="plain" id="folder">Open the folder</button><span id="files"></span></div>
+    </div>
+  </section>
+  <section class="panel" id="empty" hidden><h2>No recordings here yet</h2><p>Start a run in the simulator, and it will appear here.</p><p>The three runs of 2026-12-23 are <a href="https://drive.google.com/drive/folders/1NDDEcNsy8LbJ75Cc569bEwfAK0_7j-tZ" target="_blank" rel="noopener">on Google Drive</a> (needs internet).</p></section>
+</main>
+
+<dialog id="ask" aria-labelledby="asktitle">
+  <h2 id="asktitle">Is the car ready?</h2>
+  <ol><li>It stands on the dashed center line, facing the driving direction.</li><li>The track is clear. The program does not see feet, hands or other cars.</li></ol>
+  <p style="margin-top:12px"><b>The car starts by itself</b> about 1.5 seconds after it sees the dashes. Any key stops it.</p>
+  <div class="row"><button class="plain" id="no">Not yet</button><button class="go" id="yes">Start the car</button></div>
+</dialog>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const post = (path, body) => fetch(path, {method: "POST", headers: {"X-Racer": "1"}, body: JSON.stringify(body)}).then(r => r.json());
+let tab = "sim", job = null, lastFolder = null, carFound = false, watching = false, busy = false, shownIn = "sim";
+
+/* ---------- screens ---------- */
+function show(name) {
+  tab = name;
+  document.querySelectorAll("nav button").forEach(b => b.dataset.tab === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  $("cockpit").hidden = name === "runs"; $("library").hidden = name !== "runs";
+  if (name === "runs") loadRuns(); else pause();
+  panels();
+  if (name === "car") findCar();
+}
+const home = () => ({sim: "sim", real: "sim", video: "video", car: "car"})[job.mode];
+function panels() {
+  const on = !!job;
+  $("running").hidden = !on;
+  document.querySelectorAll("nav button").forEach(b => {   // one run at a time; while the car drives, STOP stays on the screen
+    b.disabled = on && b.dataset.tab !== home() && (job.drives || b.dataset.tab !== "runs");
+    b.title = b.disabled ? "Stop the run first" : "";
+  });
+  for (const n of ["sim", "video", "car"]) $("p-" + n).hidden = on || tab !== n;
+  if (!on && $("view").hidden) tag({sim: "Ready", video: "Ready", car: "Ready"}[tab] || "");
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  if (!job && b.dataset.tab !== shownIn && b.dataset.tab !== "runs") { clearStage(); shownIn = b.dataset.tab; }
+  show(b.dataset.tab);
+});
+function clearStage() {
+  $("view").hidden = true; $("idle").style.display = ""; $("result").hidden = true; $("mapbox").hidden = true;
+  meters({wheel: 50, speed: 0, time: 0, source: ""}); $("source").textContent = "Nothing yet"; $("extra").textContent = "";
+}
+function tag(text, kind = "") { $("tag").textContent = text; $("tag").className = "tag " + kind; $("tag").hidden = !text; }
+
+/* ---------- the live picture and the instruments ---------- */
+const SOURCES = {"dashes": "The center dashes", "dashes-hold": "Dashes seen a moment ago", "fallback": "The shape of the road"};
+function meters(s) {
+  const w = s.wheel ?? 50, turn = Math.round(Math.abs(w - 50) * 2);
+  $("needle").setAttribute("transform", `rotate(${(w - 50) * 1.24} 75 66)`);
+  $("wheel").textContent = (turn < 5 ? "Straight" : w < 50 ? "Left" : "Right") + `, ${Math.round(w)}%`;
+  $("speed").textContent = Math.round(s.speed ?? 0); $("speedbar").style.width = (s.speed ?? 0) + "%";
+  $("time").textContent = (s.time ?? 0).toFixed(1);
+  $("progress").style.width = 100 * (s.progress ?? Math.min(1, (s.time ?? 0) / 60)) + "%";
+}
+function onFrame(s) {
+  meters(s);
+  $("source").textContent = (s.confidence ?? 1) < .05 ? "No line found" : SOURCES[s.source] || "The program's estimate";
+  const more = [];
+  if (s.laps != null) more.push(s.laps === 1 ? "1 lap" : s.laps + " laps");
+  if (s.outs != null) more.push(s.outs === 0 ? "always in the lane" : `out of the lane ${s.outs} ${s.outs === 1 ? "time" : "times"}`);
+  if (s.measured != null) more.push(`real speed ${s.measured.toFixed(1)}, wanted ${s.wanted.toFixed(1)}`);
+  $("extra").textContent = more.join(", ");
+  if (s.out) tag("Out of the lane", "off");
+  else tag({DRIVING: "Driving", STOPPED: "Standing", WATCH: "Only looking, not driving", CHECKING: "Checking the video"}[s.state] || "", s.state === "DRIVING" ? "moving" : "");
+  if (s.x != null) mapPoint(s);
+  if (job.drives) {
+    if (s.state === "DRIVING") job.drove = true;
+    const standing = s.state === "STOPPED" && job.stopped;
+    $("again").hidden = !standing; $("end").hidden = false;
+  }
+}
+async function live() {
+  let after = 0, shown = 0;
+  while (true) {
+    let s, jpeg;
+    try {
+      const r = await fetch("/api/live?after=" + after);
+      if (r.headers.get("Content-Type").startsWith("application/json")) return;
+      const b = await r.arrayBuffer(), size = new DataView(b).getUint32(0);
+      s = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, size))); jpeg = b.slice(4 + size);
+    } catch { closed(); return; }
+    after = s.n;
+    if (!job) job = {mode: s.mode, drives: s.drives};
+    if (s.phase === "ended") { finish(s.result); return; }
+    if (s.phase === "starting") tag(s.mode === "car" ? "Connecting to the car's camera" : "Getting ready");
+    if (s.phase === "saving") { tag("Saving the recording"); $("stop").hidden = $("again").hidden = $("end").hidden = true; $("stophint").textContent = "The car has stopped. The videos and the table are being saved."; }
+    if (jpeg.byteLength && s.phase === "running") {
+      const image = await createImageBitmap(new Blob([jpeg])), c = $("view");
+      if (c.width !== image.width || c.height !== image.height) { c.width = image.width; c.height = image.height; }
+      c.getContext("2d").drawImage(image, 0, 0); image.close();
+      c.hidden = false; $("idle").style.display = "none"; onFrame(s);
+      if (!shown++ && (s.mode === "sim" || s.mode === "real")) loadMap();
+    }
+  }
+}
+function closed() { $("gone").hidden = false; job = null; panels(); }
+
+/* ---------- start and stop ---------- */
+async function start(request) {
+  if (job || busy) return;
+  busy = true;
+  clearStage(); job = {mode: request.mode, drives: !!request.drive};
+  try {
+    const r = await post("/api/start", request);
+    if (r.error) { job = null; message(false, "The run did not start", r.error); panels(); return; }
+  } catch { closed(); return; } finally { busy = false; }
+  shownIn = home(); runPanel(); panels(); live();
+}
+function runPanel() {
+  const d = job.drives;
+  $("runtitle").textContent = d ? "The car is under program control" : {sim: "The simulated car is driving", real: "The simulated car is driving", video: "Checking the video", car: "Looking through the car's camera"}[job.mode];
+  $("stop").hidden = false; $("stop").disabled = false; $("stop").textContent = d ? "STOP" : "Stop"; $("stop").className = d ? "stop" : "stop light";
+  $("stophint").textContent = d ? "Any key also stops the car. Closing this page stops it too." : "The recording is kept.";
+  $("again").hidden = true; $("end").hidden = true;
+  $("stop").focus();
+}
+function stop() {
+  if (!job) return;
+  if (job.drives) { post("/api/key", {key: "SPACE"}).catch(closed); job.stopped = true; }
+  else { post("/api/key", {key: "q"}).catch(closed); $("stop").disabled = true; }
+}
+$("stop").onpointerdown = e => { if (job?.drives && e.button === 0) stop(); };   // on press, not on release
+$("stop").onclick = stop;
+$("again").onclick = () => { job.stopped = false; $("again").hidden = true; post("/api/key", {key: "g"}); };
+$("end").onclick = () => { post("/api/key", {key: "q"}); $("end").disabled = true; setTimeout(() => $("end").disabled = false, 3000); };
+addEventListener("keydown", e => {
+  if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (job?.drives) {
+    const b = document.activeElement;
+    if ((b === $("again") || b === $("end")) && (e.key === "Enter" || e.key === "Tab")) return;
+    e.preventDefault(); stop();
+  } else if (job && e.key === "Escape") stop();
+  else if (tab === "runs" && e.key === " " && !["BUTTON", "A", "INPUT"].includes(document.activeElement.tagName)) { e.preventDefault(); toggle(); }
+});
+function message(good, title, text, run) {
+  $("result").hidden = false; $("result").className = "panel message" + (good ? "" : " bad");
+  $("resulttitle").textContent = title; $("resulttext").textContent = text; $("openrun").hidden = !run; lastFolder = run;
+}
+const REASONS = {"lane lost": "it lost the lane", "no center dashes: off the track?": "it saw no center dashes", "no new video frame": "the video stopped arriving",
+  "the car does not move: blocked?": "the car did not move", "stopped by key": "you stopped it", "program ended": "you ended the run", "the program was too slow (watchdog)": "the computer was too slow"};
+const reason = r => REASONS[r] || r.replace(/^(\d+) s finished$/, "the $1 seconds were over");
+function finish(r) {
+  const mode = job.mode, drives = job.drives;
+  job = null; tag("Finished");
+  if (r.kind === "error") message(false, "The run ended early", r.text);
+  else {
+    const run = r.folder.replace(/^runs\//, "");
+    let good = true, title = "Finished", text = "";
+    if (mode === "sim" || mode === "real") {
+      if (r.stopped) title = "Stopped";
+      if (r.left) { good = false; title = "The car left the track"; text = `After ${r.seconds} seconds. `; }
+      if (r.laps != null) text += r.laps === 0 ? "No full lap. " : `${r.laps === 1 ? "1 lap" : r.laps + " laps"}: ${r.lap_times.map(x => x.toFixed(1) + " s").join(", ")}. `;
+      text += r.outs === 0 ? "All wheels stayed in the lane." : `A wheel left the lane ${r.outs} ${r.outs === 1 ? "time" : "times"}.`;
+    } else if (mode === "video") {
+      title = r.stopped ? "Stopped" : "The video is checked";
+      text = `${r.frames} pictures, ${r.ms.toFixed(0)} ms each.` + (r.line == null ? "" : ` A center line was found in ${Math.floor(r.line * 100)}% of them.`);
+    } else if (drives) {
+      text = r.driving_seconds ? `The car drove ${r.driving_seconds} seconds.` : "The car did not drive.";
+      const why = r.stops.at(-1)?.reason;
+      if (why) text += ["stopped by key", "program ended"].includes(why) ? " You stopped it." : ` It stopped because ${reason(why)}.`;
+    } else text = "The car was not driven. The video was recorded.";
+    message(good, title, text, run);
+  }
+  panels();
+}
+$("openrun").onclick = () => { selected = lastFolder; filter = "all"; show("runs"); };
+
+/* ---------- map ---------- */
+let map = null, before = null;
+async function loadMap() {
+  const m = await fetch("/api/map").then(r => r.json());
+  if (!m.image) return;
+  const image = new Image(); image.src = "data:image/jpeg;base64," + m.image; await image.decode();
+  const c = $("map"); c.width = m.w; c.height = m.h; map = c.getContext("2d"); map.drawImage(image, 0, 0); before = null;
+  map.lineWidth = Math.max(4, m.w / 110); map.lineCap = "round"; $("mapbox").hidden = false;
+}
+function mapPoint(s) {
+  if (!map || $("mapbox").hidden) return;
+  const p = [s.x * map.canvas.width, s.y * map.canvas.height];
+  if (before) { map.strokeStyle = s.out ? "#c41d1b" : "#1c6b45"; map.beginPath(); map.moveTo(...before); map.lineTo(...p); map.stroke(); }
+  before = p;
+}
+
+/* ---------- simulator ---------- */
+document.getElementsByName("track").forEach(r => r.onchange = () => $("seedrow").hidden = r.value !== "sim");
+$("shuffle").onclick = () => $("seed").value = Math.floor(Math.random() * 1000);
+$("p-sim").onsubmit = e => {
+  e.preventDefault();
+  start({mode: document.querySelector("[name=track]:checked").value, seed: +$("seed").value || 0, seconds: +$("seconds").value});
+};
+
+/* ---------- a video ---------- */
+$("choose").onclick = () => $("file").click();
+$("file").onchange = () => { if ($("file").files[0]) upload($("file").files[0]); $("file").value = ""; };
+for (const n of ["dragover", "drop"]) addEventListener(n, e => e.preventDefault());
+$("drop").ondragover = () => $("drop").classList.add("over");
+$("drop").ondragleave = () => $("drop").classList.remove("over");
+$("drop").ondrop = e => { $("drop").classList.remove("over"); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); };
+let sending = false;
+function upload(file) {
+  if (sending || job) return;
+  sending = true; $("choose").disabled = true; $("uploading").hidden = false; $("result").hidden = true;
+  const x = new XMLHttpRequest();
+  x.open("POST", "/api/upload?name=" + encodeURIComponent(file.name)); x.setRequestHeader("X-Racer", "1");
+  x.upload.onprogress = e => $("uploading").textContent = `Opening ${file.name}: ${Math.round(100 * e.loaded / e.total)}%`;
+  x.onloadend = () => {
+    sending = false; $("choose").disabled = false; $("uploading").hidden = true;
+    let r = {}; try { r = JSON.parse(x.responseText); } catch {}
+    if (r.file) { if (tab !== "video") show("video"); start({mode: "video", file: r.file}); }
+    else message(false, "The video was not opened", r.error || "Try again, or choose another file.");
+  };
+  x.send(file);
+}
+
+/* ---------- the real car ---------- */
+async function findCar() {
+  if (watching) return;
+  watching = true;
+  while (tab === "car") {
+    if (!job) {
+      try { carFound = (await fetch("/api/car").then(r => r.json())).found; } catch { closed(); break; }
+      $("lamp").textContent = carFound ? "The car is connected" : "No car found";
+      $("lamp").className = "lamp " + (carFound ? "yes" : "no");
+      $("connect").hidden = carFound; $("drive").disabled = $("watch").disabled = !carFound;
+    }
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  watching = false;
+}
+const picked = () => document.querySelector("[name=settings]:checked");
+function speedText() {
+  const best = +picked().dataset.speed, now = +$("pct").value;
+  $("percent").textContent = now + "%";
+  $("advice").textContent = now > best ? `Tested at ${best}%. Faster than that, the car left the track in some runs.` : now === best ? "Recommended for this track" : `Recommended: ${best}%`;
+}
+document.getElementsByName("settings").forEach(r => r.onchange = () => {
+  $("speedrow").hidden = !r.dataset.speed;
+  if (r.dataset.speed) { $("pct").value = r.dataset.speed; speedText(); }
+});
+$("pct").oninput = speedText; speedText();
+const carJob = drive => ({mode: "car", settings: picked().value, percent: +$("pct").value, drive});
+$("p-car").onsubmit = e => { e.preventDefault(); if (carFound) $("ask").showModal(); };
+$("no").onclick = () => $("ask").close();
+$("yes").onclick = () => { $("ask").close(); start(carJob(true)); };
+$("watch").onclick = () => start(carJob(false));
+
+/* ---------- recordings ---------- */
+const FILTERS = {all: "All", best: "Best runs", car: "Real car", sim: "Simulator", video: "Videos"};
+const NAMES = {overlay: "With the yellow line", original: "Original", above: "From above"};
+let runs = [], filter = null, selected = null, rec = null, video = null, n = 0, playing = false, turn = 0;
+async function loadRuns() {
+  try { runs = await fetch("/api/runs").then(r => r.json()); } catch { closed(); return; }
+  if (filter === null) filter = runs.some(r => r.kind === "best") ? "best" : "all";
+  drawList();
+}
+function drawList() {
+  $("filter").replaceChildren(...Object.entries(FILTERS).filter(([k]) => k === "all" || runs.some(r => r.kind === k)).map(([k, t]) => {
+    const b = document.createElement("button"); b.textContent = t; b.setAttribute("aria-pressed", k === filter);
+    b.onclick = () => { filter = k; drawList(); }; return b;
+  }));
+  const shown = runs.filter(r => filter === "all" || r.kind === filter);
+  $("list").replaceChildren(...shown.map(r => {
+    const b = document.createElement("button"), t = document.createElement("b"), s = document.createElement("span");
+    t.textContent = r.title;
+    s.textContent = [new Date(r.when * 1000).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}), r.seconds ? Math.round(r.seconds) + " s" : "", r.note && reason(r.note)].filter(Boolean).join(", ");
+    b.append(t, s); b.onclick = () => choose(r.id); if (r.id === selected) b.setAttribute("aria-current", "true"); return b;
+  }));
+  $("list").hidden = !shown.length; $("empty").hidden = runs.length > 0;
+  if (!shown.length) { $("player").hidden = true; return; }
+  if (rec?.id !== selected || !rec) choose(shown.some(r => r.id === selected) ? selected : shown[0].id);
+}
+async function choose(id) {
+  selected = id; pause();
+  const mine = ++turn, d = await fetch("/api/run?id=" + encodeURIComponent(id)).then(r => r.json());
+  if (mine !== turn) return;
+  if (d.error) { loadRuns(); return; }
+  rec = d; drawList(); $("player").hidden = false; $("title").textContent = d.title;
+  $("list").querySelector("[aria-current]")?.scrollIntoView({block: "nearest"});
+  $("which").replaceChildren(...d.videos.map(k => { const b = document.createElement("button"); b.textContent = NAMES[k]; b.dataset.k = k; b.onclick = () => pickVideo(k); return b; }));
+  $("files").replaceChildren(...d.files.filter(f => /\.(mp4|csv)$/.test(f)).flatMap(f => { const a = document.createElement("a"); a.textContent = f; a.href = `/api/file?id=${encodeURIComponent(id)}&name=${encodeURIComponent(f)}`; a.style.marginRight = "14px"; return [a]; }));
+  pickVideo("overlay");
+}
+function pickVideo(k) {
+  const at = video && rec.video[video] && k !== "overlay" && video !== k ? n / rec.video[video].fps : 0;
+  pause(); video = k;
+  $("which").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === k));
+  $("seek").max = Math.max(1, rec.video[k].frames - 1);
+  go(Math.min(Math.round((k === "above" ? 0 : at) * rec.video[k].fps), rec.video[k].frames - 1));
+}
+let wanted = null, fetching = false;
+async function go(i) {
+  wanted = n = Math.max(0, i); clock();
+  if (fetching) return;
+  fetching = true;
+  while (wanted !== null) {
+    const i = wanted; wanted = null;
+    try {
+      const r = await fetch(`/api/frame?id=${encodeURIComponent(rec.id)}&video=${video}&n=${i}`);
+      if (r.ok) {
+        const image = await createImageBitmap(await r.blob()), c = $("film");
+        if (c.width !== image.width || c.height !== image.height) { c.width = image.width; c.height = image.height; }
+        c.getContext("2d").drawImage(image, 0, 0); image.close();
+      }
+    } catch { closed(); break; }
+  }
+  fetching = false;
+}
+function clock() {
+  const v = rec.video[video], f = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  $("clock").textContent = `${f(n / v.fps)} / ${f(v.frames / v.fps)}`; $("seek").value = n; chart();
+}
+function toggle() { playing ? pause() : play(); }
+function pause() { playing = false; $("play").textContent = "Play"; }
+function play() {
+  const v = rec.video[video]; if (n >= v.frames - 2) n = 0;
+  playing = true; $("play").textContent = "Pause";
+  let last = performance.now(), at = n;
+  const step = now => {
+    if (!playing) return;
+    at += Math.min(.25, (now - last) / 1000) * v.fps; last = now;
+    if (at >= v.frames - 1) { go(v.frames - 1); pause(); return; }
+    if (!fetching && Math.floor(at) !== n) go(Math.floor(at));
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+$("play").onclick = toggle;
+$("seek").oninput = () => { pause(); go(+$("seek").value); };
+$("folder").onclick = () => post("/api/folder", {id: rec.id});
+function chart() {
+  const c = $("chart"), W = c.width = c.clientWidth * devicePixelRatio, H = c.height = c.clientHeight * devicePixelRatio, g = c.getContext("2d"), d = rec.chart;
+  if (!d.length) return;
+  const end = d.at(-1)[0] || 1, draw = (k, color, width) => { g.strokeStyle = color; g.lineWidth = width * devicePixelRatio; g.beginPath(); d.forEach(p => g.lineTo(p[0] / end * W, H - 3 - p[k] / 100 * (H - 6))); g.stroke(); };
+  g.strokeStyle = "#c6c9c8"; g.beginPath(); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke();
+  draw(2, "#b4446a", 1.5); draw(1, "#231a26", 2);
+  if (video === "above") return;   // filmed with a phone: it did not start at the same moment
+  const x = n / rec.video[video].fps / end * W;
+  g.fillStyle = "#231a26"; g.fillRect(x - 3.5 * devicePixelRatio, 0, 7 * devicePixelRatio, H); g.fillStyle = "#ffe100"; g.fillRect(x - 2 * devicePixelRatio, 0, 4 * devicePixelRatio, H);
+}
+$("chart").onclick = e => { if (video !== "above") go(Math.round(e.offsetX / $("chart").clientWidth * (rec.video[video].frames - 1))); };
+addEventListener("resize", () => { if (rec && tab === "runs") chart(); });
+
+/* ---------- open ---------- */
+(async () => {
+  show("sim");
+  try {
+    const r = await fetch("/api/live?after=0");
+    if (r.headers.get("Content-Type").startsWith("application/json")) return;
+    const b = await r.arrayBuffer(), s = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, new DataView(b).getUint32(0))));
+    if (s.phase === "ended") return;                       // an old run
+    job = {mode: s.mode, drives: s.drives, stopped: true}; // the page was reloaded in the middle of a run
+    shownIn = home(); show(shownIn); runPanel(); live();
+  } catch { closed(); }
+})();
+setInterval(() => { if (!job) fetch("/api/hello").then(() => $("gone").hidden = true, closed); }, 20000);
+</script>
+</body>
+</html>
