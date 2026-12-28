@@ -12,8 +12,8 @@ Same car and the same detection and steering code as v3.13. New are the speed an
 
 | Run | Settings |
 |---|---|
-| Easy, 12:13 | `settings_dim.toml` at 90% speed |
-| Hard, 14:35 | `settings_hard.toml` at 95% speed |
+| Easy, 12:13 | `settings/settings_dim.toml` at 90% speed |
+| Hard, 14:35 | `settings/settings_hard.toml` at 95% speed |
 
 In one attempt (13:18) the car completed **3 laps of the hard track in about 60 s** (first two laps 20.8 and 19.2 s) with faster experimental settings.
 They are not reliable: the next two runs with them failed, after about 13 s and 17 s. So they are not included in this repository.
@@ -31,7 +31,7 @@ They are not reliable: the next two runs with them failed, after about 13 s and 
   The v3.13 run had a different problem: its right wheels crossed the inner line in the U-turns.
 - **Easy track:** in pictures taken every half second over the four laps, the car was never seen over the outer line. The wheels and the inner line cannot be judged from the car's own camera.
 - The easy run and the 3-lap attempt were not filmed from above, so their wheels were not checked.
-- **Not reliable yet on the hard track.** With `settings_hard.toml`, two of
+- **Not reliable yet on the hard track.** With `settings/settings_hard.toml`, two of
   three runs on this track drove the full 60 seconds: this one and the one before it, at 100% speed (25.8 and 23.5 s per lap, not filmed from above). On the easy track a second run
   with the same settings also completed 4 laps (12.8 to 14.3 s each), but at 100% speed the car left the track.
 - Lap times are measured from the car's own video, as before. The room, the light and the battery were not the same on the two days.

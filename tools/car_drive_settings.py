@@ -1,4 +1,4 @@
-"""Drive the real car with the values of settings.toml (all driving variables in one file).
+"""Drive the real car with the values of a file in settings/ (all driving variables in one file).
 
     python tools/car_drive_settings.py --check   # only show what differs from v3.13; no car needed
     python tools/car_drive_settings.py           # WATCH: shows the line and the commands, sends NOTHING
@@ -38,9 +38,9 @@ from racer.perception.motion import MotionEstimator
 from racer.recording.race_csv import write_race_csv
 from racer.sources.live import RTSP_URL, LiveSource
 
-SETTINGS = cd.ROOT / "settings.toml"
-SETTINGS_HARD = cd.ROOT / "settings_hard.toml"
-SETTINGS_DIM = cd.ROOT / "settings_dim.toml"  # easy track, weak light
+SETTINGS = cd.ROOT / "settings" / "settings.toml"
+SETTINGS_HARD = cd.ROOT / "settings" / "settings_hard.toml"
+SETTINGS_DIM = cd.ROOT / "settings" / "settings_dim.toml"  # easy track, weak light
 SPEED_RANGE = (60, 130)  # %, limits of the slider
 SCALED = (("speed", "straight_speed"), ("speed", "turn_speed"), ("u_turn", "speed"))  # what it changes
 HEBREW["ק"] = "e"  # missing in racer/keys.py: with the Hebrew layout, E stopped the car

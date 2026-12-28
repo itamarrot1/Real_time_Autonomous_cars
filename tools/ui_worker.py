@@ -3,7 +3,7 @@
 It runs the project's own programs, unchanged. Only their window and keyboard are replaced: the pictures
 go to the browser, and the keys come from it.
   sim    a random simulated track        (racer/sim/drive.py, like tools/sim_drive.py)
-  real   the simulated real hard track   (tools/sim_real.py, with the settings of settings_hard.toml)
+  real   the simulated real hard track   (tools/sim_real.py, with the settings of settings/settings_hard.toml)
   video  a recorded video                (run.py)
   car    the real car                    (tools/car_drive_settings.py, or tools/car_drive.py = v3.13)
 
@@ -187,7 +187,7 @@ def run_car(job: dict) -> None:
     if job["settings"] == "v3.13":
         sys.argv, main = ["car_drive.py", *drive], cd.main
     else:
-        sys.argv, main = ["car_drive_settings.py", "--settings", str(ROOT / job["settings"]),
+        sys.argv, main = ["car_drive_settings.py", "--settings", str(ROOT / "settings" / job["settings"]),
                           "--speed", str(int(job["percent"])), *drive], cds.main
     code = main()
     if problem:

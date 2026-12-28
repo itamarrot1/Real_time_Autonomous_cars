@@ -123,10 +123,10 @@ Draws the yellow line and the Wheel/Speed commands on the video, and writes a CS
 
 | Track | Choice in the window | Speed | Settings file |
 |---|---|---|---|
-| Easy | Easy track, weak light | 90% | `settings_dim.toml` |
-| Hard | Hard track | 95% | `settings_hard.toml` |
+| Easy | Easy track, weak light | 90% | `settings/settings_dim.toml` |
+| Hard | Hard track | 95% | `settings/settings_hard.toml` |
 
-`settings.toml` is the file for the easy track in good light. `car_drive.py` does not read these files.
+`settings/settings.toml` is the file for the easy track in good light. `car_drive.py` does not read these files.
 
 Keep a finger on **SPACE**: it stops the car at once.
 
@@ -236,6 +236,7 @@ src/racer/      The driving software
 docs/           SRS, results, review of simulators and the assignment text
 data/labels/    Hand-labeled frames for scoring
 data/tracks/    Picture of the real hard track, for the simulator
+settings/       Speed and steering values for each track (car_drive_settings.py)
 profiles/       Camera settings
 runs/           Results of your runs (not stored in git)
 ```

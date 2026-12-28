@@ -1,10 +1,11 @@
-# The 4-lap easy-track settings (settings.toml) for WEAK LIGHT: min_contrast is lower (30, not 60) and near_first is on.
+# Settings for the HARD tracks (white and red): U-turns slower, reflections ignored, weak dashes found.
+# The fast settings for the easy track stay in settings.toml.
 #
-#   Check the file:   .venv\Scripts\python tools\car_drive_settings.py --check
-#   Watch only:       .venv\Scripts\python tools\car_drive_settings.py
-#   Drive:            .venv\Scripts\python tools\car_drive_settings.py --drive
+#   Check the file:   .venv\Scripts\python tools\car_drive_settings.py --settings settings\settings_hard.toml --check
+#   Watch only:       .venv\Scripts\python tools\car_drive_settings.py --settings settings\settings_hard.toml
+#   Drive:            .venv\Scripts\python tools\car_drive_settings.py --drive --settings settings\settings_hard.toml
 #
-# Some values below differ from v3.13. tools\car_drive.py does NOT read this file: it always drives v3.13.
+# --check lists what differs from v3.13. tools\car_drive.py does NOT read this file: it always drives v3.13.
 # Change ONE value at a time, by a small step, and run --check: it lists what differs from v3.13.
 # Distance unit: the camera's height above the floor. Speed: camera heights per second.
 
@@ -14,7 +15,7 @@
 
 [speed]
 straight_speed = 3.5       # wanted speed on straights (keys W / S)
-turn_speed = 1.7           # wanted speed in turns, or when not sure (keys E / D)
+turn_speed = 2.0           # wanted speed in turns, or when not sure (keys E / D)
 turn_length = 4.5          # line straight for only this far ahead: turn_speed. Higher = brakes EARLIER
 straight_length = 6.5      # line straight for this far: straight_speed. In between: gradual
 straight_tolerance = 0.9   # how far to the side the line may go and still count as straight
@@ -23,7 +24,7 @@ max_speed = 5.0            # the keys can never ask for more
 
 [curve]                    # EXPERIMENT, not in v3.13: measure the bend of the line itself, not where the car points
 enabled = true             # false = the v3.13 rule (straight_tolerance)
-bend_angle = 12.0          # degrees the line may turn and still count as straight. Lower = more careful
+bend_angle = 18.0          # degrees the line may turn and still count as straight. Lower = more careful
 chord = 1.2                # the line's direction is measured over pieces this long
 median_frames = 3          # median over this many pictures, because far dashes flicker
 steer_free = 40.0          # steering up to this % of full: the speed is not limited
@@ -37,8 +38,25 @@ push = 35.0                # extra Speed % per unit/s below turn_speed. 0 = off.
 max_push = 20.0            # limit of it, % (20% = 4 throttle steps)
 fade = 8.0                 # extra Speed % per minute of driving, because the car slows down with time. 0 = off
 
+[u_turn]                   # EXPERIMENT, not in v3.13: slower only in U-turns and just before sharp turns
+enabled = true
+angle = 125.0              # degrees: a turn expected to turn more than this is a U-turn (ordinary turns: 80-120)
+min_turned = 25.0          # ... after the car already turned this much
+see_angle = 80.0           # degrees: the far end of the line points this much to the side: a sharp turn is coming. 0 = off
+see_s = 0.35               # ... as the median over this long
+speed = 1.5                # wanted speed in a U-turn, and before a sharp turn
+lead = 0.3                 # s: throttle for the speed expected this much later, not for the old measured one. 0 = off
+slow = 6.0                 # less Speed % per unit/s faster than that. Higher = slows more, but it may get stuck
+max_slow = 12.0            # limit of it, % (12% = 2-3 throttle steps)
+radius = 2.65              # the car's real turning radius at full steering (measured)
+
+[too_fast]                 # EXPERIMENT, not in v3.13: less throttle when the car is faster than the wanted speed
+cut = 5.0                 # less Speed % per unit/s too fast. Higher = slows harder, but may get jerky. 0 = off
+margin = 0.4               # this much faster is still fine
+max_cut = 15.0             # limit of it, % (15% = 3 throttle steps)
+
 [marks]                    # EXPERIMENT, not in v3.13
-near_first = 2.5           # ignore rows of marks that start this much farther away than the nearest one (a second track). 0 = off
+dark_only = true           # ignore marks brighter than the road (lamp reflections). Only for DARK dashes
 
 [steering]
 gain = 1.4                 # steering strength (keys ] / [). Too high = cuts turns or swings; too low = runs wide
@@ -74,7 +92,7 @@ send_hz = 20.0             # commands per second
 command_timeout_s = 0.5    # SAFETY: the car is stopped if the program is silent for this long
 
 [cruise]                   # Speed % = zero + per_unit * wanted speed + per_steering * steering + corrections
-zero = 13.6                # % at which the car just stands still
+zero = 8.0                 # % at which the car just stands still. v3.13: 13.6, but then it drove about twice as fast as asked
 per_unit = 10.8            # % for every unit of speed
 per_steering = 23.0        # extra % at full steering. Lower = slower in tight turns, but it may get stuck
 from_rest = 45.0           # at least this % to start moving
@@ -110,7 +128,7 @@ work_width = 480           # frames are downscaled to this width
 search_top = 0.5           # ignore everything above this fraction of the height (sky, walls)
 background_kernel = 31     # size of the "road around the mark" window (work pixels, odd)
 contrast_k = 5.0           # a mark must differ from its surroundings by this many robust std devs
-min_contrast = 30.0        # ... and by at least this many brightness levels (0..255)
+min_contrast = 40.0        # ... and by at least this many brightness levels (0..255)
 min_area = 12              # work pixels
 max_area_frac = 0.01       # of the work image area
 min_below_horizon = 0.05   # ignore marks closer than this to the horizon (too inaccurate)
