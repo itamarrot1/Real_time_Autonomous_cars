@@ -30,9 +30,10 @@ They are not reliable: the next two runs with them failed, after about 13 s and 
 - **The 3-lap attempt was not clean either.** The car went over the outer line in all three laps, in the right turn after the second U-turn, and came back by itself.
   The v3.13 run had a different problem: its right wheels crossed the inner line in the U-turns.
 - **Easy track:** in pictures taken every half second over the four laps, the car was never seen over the outer line. The wheels and the inner line cannot be judged from the car's own camera.
-- The easy run and the 3-lap attempt were not filmed from above, so their wheels were not checked.
+- The easy run of 12:13 and the 3-lap attempt were not filmed from above, so their wheels were not checked.
 - The easy run in the [recordings](#the-files-of-a-run) is not the fastest one (12:13) but the next one, at 12:18, because it was filmed from above:
-  4 laps in about 54 s, same settings. Its wheels were not checked in close-ups yet.
+  4 laps in about 54 s, same settings. **No wheel was seen crossing an outer line in any of the 4 laps.** This was checked in more than 200 pictures from the
+  video from above, about three every second, with closer pictures of the turns. The car stays close to the center dashes almost all the time.
 - **Not reliable yet on the hard track.** With `settings/settings_hard.toml`, two of
   three runs on this track drove the full 60 seconds: this one and the one before it, at 100% speed (25.8 and 23.5 s per lap, not filmed from above). On the easy track a second run
   with the same settings also completed 4 laps (12.8 to 14.3 s each), but at 100% speed the car left the track.

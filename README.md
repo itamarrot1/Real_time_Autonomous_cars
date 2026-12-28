@@ -13,7 +13,7 @@
 | Easy track | about 28 s per lap | about 12.6 s per lap, **4 laps in about 51 s** |
 | Hard track, with two U-turns | about 37 s per lap | about 30 s per lap, **2 laps in about 60 s** |
 
-The new hard-track run is not clean yet: the car crosses the solid line in one turn of every lap, and comes back by itself. In one attempt it completed 3 laps, but those settings are not reliable and are not included here. Details are in the [results](docs/results.md).
+On the easy track, a run filmed from above shows 4 laps in about 54 s, and no wheel was seen crossing an outer line. The new hard-track run is not clean yet: the car crosses the solid line in one turn of every lap, and comes back by itself. In one attempt it completed 3 laps, but those settings are not reliable and are not included here. Details are in the [results](docs/results.md).
 
 **[Recordings of five runs](https://drive.google.com/drive/folders/1NDDEcNsy8LbJ75Cc569bEwfAK0_7j-tZ)**: three with v3.13 (2026-12-23) and two with the new settings (2026-12-28: 4 laps of the easy track and 2 laps of the hard track, both also filmed from above). Each has the original video, the overlay video and a CSV file. The background was blurred to protect the privacy of people in the room.
 
@@ -199,7 +199,7 @@ There is no neural network to train. "Training" here means trying different sett
 | `tools/score.py` | Compares the detected line with the hand labels |
 | `tools/sim_compare.py` | Shows simulated frames next to real ones |
 
-The labeling, scoring and comparing tools need a video from the car's camera, which is not stored in this repository. Each tool explains itself at the top of its file. The test strategy is in [SRS chapter 6](docs/SRS.md#6-verification-and-benchmark), and the measured numbers are in [SRS 8.5](docs/SRS.md#85-measured-values).
+The labeling, scoring and comparing tools need a video from the car's camera, which is not stored in this repository. Each tool explains itself at the top of its file. The test strategy is in [SRS chapter 6](docs/SRS.md#6-verification-and-benchmark), and the measured numbers are in [SRS 8.4](docs/SRS.md#84-measured-values).
 
 ## Known Limits
 - **Tight U-turns are the hardest part.** On the hard track the car turns too early, and its inner wheels cross the inner boundary there. The reasons are in the [results](docs/results.md#known-limits-why-the-u-turns-are-not-clean).
@@ -214,7 +214,7 @@ The labeling, scoring and comparing tools need a video from the car's camera, wh
 | Simulator with closed-loop driving | ✅ Done |
 | Driving the real car, full laps in under 60 seconds | ✅ Done |
 | Keeping all wheels inside the lane in the U-turns of the hard track | 🚧 In progress |
-| SRS | ✅ [Written](docs/SRS.md), including [what was built and what was not](docs/SRS.md#8-implementation-status-v313) |
+| SRS | ✅ [Written](docs/SRS.md), including [what was built and what was not](docs/SRS.md#8-implementation-status) |
 | Review of existing simulators | ✅ [Written](docs/simulators.md) |
 | Results summary | ✅ [Written](docs/results.md) |
 | Recorded races: videos and CSV | ✅ Five runs recorded |
