@@ -39,6 +39,8 @@ def main() -> None:
     args = ap.parse_args()
 
     cap = cv2.VideoCapture(args.video)
+    if not cap.isOpened():
+        raise SystemExit(f"Error: could not open {args.video}\nThe videos are not stored in the repository: use your own recording with --video.")
     W = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     H = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     track = Track(TrackParams(seed=args.seed))

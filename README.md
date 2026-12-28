@@ -145,7 +145,7 @@ The keys are for stopping and tuning. During a race the car drives without them.
 
 | Problem | What to try |
 |---|---|
-| The video does not open | Is the car on, and is the computer on the car's WiFi? Look for the camera's address with `tools\car_probe.py --scan` |
+| The video does not open (without a connection, the message comes only after about a minute and a half) | Is the car on, and is the computer on the car's WiFi? Look for the camera's address with `tools\car_probe.py --scan` |
 | The car does not start | It must see the dashed center line. On a track without one, add `--no-dashes` |
 | "the car does not move: blocked?" | Free the car, then press `G` |
 | It cuts turns on the inside | Press `[` (weaker steering) |
@@ -199,7 +199,7 @@ There is no neural network to train. "Training" here means trying different sett
 | `tools/score.py` | Compares the detected line with the hand labels |
 | `tools/sim_compare.py` | Shows simulated frames next to real ones |
 
-Each tool explains itself at the top of its file. The test strategy is in [SRS chapter 6](docs/SRS.md#6-verification-and-benchmark), and the measured numbers are in [SRS 8.5](docs/SRS.md#85-measured-values).
+The labeling, scoring and comparing tools need a video from the car's camera, which is not stored in this repository. Each tool explains itself at the top of its file. The test strategy is in [SRS chapter 6](docs/SRS.md#6-verification-and-benchmark), and the measured numbers are in [SRS 8.5](docs/SRS.md#85-measured-values).
 
 ## Known Limits
 - **Tight U-turns are the hardest part.** On the hard track the car turns too early, and its inner wheels cross the inner boundary there. The reasons are in the [results](docs/results.md#known-limits-why-the-u-turns-are-not-clean).

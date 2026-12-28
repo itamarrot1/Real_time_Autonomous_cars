@@ -139,6 +139,9 @@ def main() -> int:
     args = ap.parse_args()
 
     video = Path(args.video)
+    if not video.exists():
+        print(f"Error: Video not found: {video}\nThe videos are not stored in the repository: use your own recording.")
+        return 1
     labels_path = Path(args.labels) if args.labels else ROOT / "data" / "labels" / f"{video.stem}.json"
     if not labels_path.exists():
         print(f"Error: no labels at {labels_path}\nCreate them with: python tools/label_center.py --video {video}")
