@@ -1,4 +1,4 @@
-"""The browser interface: everything with buttons, no commands to type. Double-click start.bat to open it.
+"""The server of the browser interface. start.bat is a shortcut that starts it with a double-click.
 
     python tools/ui.py            # opens http://127.0.0.1:8765
     python tools/ui.py --no-open  # only the server
@@ -37,7 +37,7 @@ RUNS, WORK = ROOT / "runs", ROOT / "runs" / "ui"
 PORT = 8765
 CAR = ("172.16.11.1", 554)  # the car's video, see racer/sources/live.py
 PAGE_GONE_S = 2.0  # the page is silent for this long while the car is driven: stop
-CLOSE_AFTER_S = 600.0  # no page at all for this long: the program closes itself
+CLOSE_AFTER_S = 600.0  # started by start.bat and no page for this long: the server closes itself
 MAX_UPLOAD = 4 << 30
 SETTINGS = {"settings_dim.toml", "settings.toml", "settings_hard.toml", "v3.13"}
 KEYS = {"SPACE", "g", "q", "w", "s", "e", "d", "[", "]"}
@@ -454,8 +454,8 @@ class Handler(BaseHTTPRequestHandler):
         self.reply({"file": name})
 
 
-def close_when_unused(server: ThreadingHTTPServer) -> None:
-    while time.monotonic() - app.seen < CLOSE_AFTER_S or (app.job and app.job.running):
+def close_when_unused(server: ThreadingHTTPServer, hidden: bool) -> None:
+    while not hidden or time.monotonic() - app.seen < CLOSE_AFTER_S or (app.job and app.job.running):
         time.sleep(5)
         app.player.close()  # an open file could not be deleted or moved
     server.shutdown()
@@ -467,7 +467,8 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=PORT)
     args = ap.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)
-    if sys.stdout is None:  # started by start.bat without a console
+    hidden = sys.stdout is None  # started by start.bat, without a terminal
+    if hidden:
         sys.stdout = sys.stderr = open(WORK / "ui.log", "w", encoding="utf-8", buffering=1)
     address = f"http://127.0.0.1:{args.port}/"
     ThreadingHTTPServer.allow_reuse_address = False  # on Windows it would allow two servers on one port
@@ -479,10 +480,10 @@ def main() -> int:
             webbrowser.open(address)
         return 0
     server.daemon_threads = True
-    print(f"Open: {address}")
+    print(f"The server is running: {address}\nTo close it, press Ctrl + C.", flush=True)
     if not args.no_open:
         webbrowser.open(address)
-    threading.Thread(target=close_when_unused, args=(server,), daemon=True).start()
+    threading.Thread(target=close_when_unused, args=(server, hidden), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
